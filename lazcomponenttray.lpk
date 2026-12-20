@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazComponentTray"/>
+    <Type Value="DesignTime"/>
+    <Author Value="Senecovian"/>
+    <CompilerOptions>
+      <Version Value="11"/>
+      <SearchPaths>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)/$(LCLWidgetType)"/>
+      </SearchPaths>
+    </CompilerOptions>
+    <Description Value="Displays non-visual components in a tray alongside the Lazarus form designer.&#10;&#10;Copyright (c) 2026 Senecovian · senecovian@gmail.com"/>
+    <License Value="LGPL 2.1 or later with a linking exception"/>
+    <Version Minor="1"/>
+    <Files Count="1">
+      <Item1>
+        <Filename Value="componenttrayreg.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="ComponentTrayReg"/>
+      </Item1>
+    </Files>
+    <RequiredPkgs Count="4">
+      <Item1><PackageName Value="IDEIntf"/></Item1>
+      <Item2><PackageName Value="BuildIntf"/></Item2>
+      <Item3><PackageName Value="LCL"/></Item3>
+      <Item4><PackageName Value="LazUtils"/></Item4>
+    </RequiredPkgs>
+    <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
+  </Package>
+</CONFIG>

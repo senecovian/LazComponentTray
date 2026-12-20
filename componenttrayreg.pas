@@ -30,7 +30,7 @@ type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Collapsed, Icons, Filter: Boolean;
+    Collapsed, Icons, Filter, OpenedOnce: Boolean;
   end;
 
   TEntry = record
@@ -159,6 +159,8 @@ var
   TrayWindow: TTrayWindow;
   Opt: TOptions;
 
+procedure ShowTrayWindow(Sender: TObject); forward;
+
 function Eligible(R: TRegisteredComponent): Boolean;
 begin
   Result := (R<>nil) and (R.OrigPageName<>'') and
@@ -174,7 +176,7 @@ begin
   if not (D is TComponentEditorDesigner) then Exit;
   if not (TComponentEditorDesigner(D).LookupRoot is TWinControl) then Exit;
   F:=TComponentEditorDesigner(D).Form;
-  if (F=nil) or (csDestroying in F.ComponentState) or not F.Showing or
+  if (F=nil) or (csDestroying in F.ComponentState) or
      not (F.Designer is TComponentEditorDesigner) then Exit;
   Result:=TComponentEditorDesigner(D);
 end;
@@ -186,10 +188,6 @@ var F: TCustomForm;
 begin
   Result:=nil;
   if FormEditingHook=nil then Exit;
-  F:=LazarusIDE.LastFormActivated;
-  if (F<>nil) and (F.Designer is TComponentEditorDesigner) then
-    Result:=ValidDesigner(F.Designer);
-  if Result<>nil then Exit;
   Root:=nil;
   if GlobalDesignHook<>nil then
     if GlobalDesignHook.LookupRoot is TComponent then
@@ -199,6 +197,10 @@ begin
     D:=FormEditingHook.GetDesignerByComponent(Root);
     Result:=ValidDesigner(D);
   end;
+  if Result<>nil then Exit;
+  F:=LazarusIDE.LastFormActivated;
+  if (F<>nil) and (F.Designer is TComponentEditorDesigner) then
+    Result:=ValidDesigner(F.Designer);
 end;
 
 function TTrayVisibility.DrawNonVisualComponents(ALookupRoot: TComponent): Boolean;
@@ -353,6 +355,7 @@ begin
     Flag('Collapsed',Opt.Collapsed);
     Flag('ShowIcons',Opt.Icons);
     Flag('FilterPalette',Opt.Filter);
+    Flag('OpenedOnce',Opt.OpenedOnce);
     if not Load then C.WriteToDisk;
   finally
     C.Free;
@@ -472,6 +475,23 @@ begin
   ConnectHook;
   Busy:=True;
   try
+    if not Opt.OpenedOnce then
+    begin
+      if TrayWindow<>nil then
+      begin
+        Opt.OpenedOnce:=True;
+        Settings(False);
+      end
+      else if ActiveDesigner<>nil then
+      begin
+        ShowTrayWindow(Self);
+        if TrayWindow<>nil then
+        begin
+          Opt.OpenedOnce:=True;
+          Settings(False);
+        end;
+      end;
+    end;
     if TrayWindow<>nil then TrayWindow.Sync;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
@@ -985,7 +1005,8 @@ end;
 constructor TTrayWindow.Create(AOwner: TComponent);
 begin
   inherited CreateNew(AOwner);
-  Caption:='Components';
+  Caption:='Component Tray';
+  SetBounds(0,0,420,220);
   BorderStyle:=bsSizeable;
   ShowInTaskBar:=stNever;
   Position:=poDesigned;
@@ -1923,6 +1944,15 @@ end;
 procedure ShowTrayWindow(Sender: TObject);
 begin
   IDEWindowCreators.ShowForm(TrayWindowName,True);
+  if TrayWindow<>nil then
+  begin
+    TrayWindow.Sync;
+    if not Opt.OpenedOnce then
+    begin
+      Opt.OpenedOnce:=True;
+      if Manager<>nil then Manager.Settings(False);
+    end;
+  end;
 end;
 
 procedure CreateTrayWindow(Sender: TObject; aFormName: string;

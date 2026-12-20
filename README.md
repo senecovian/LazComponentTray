@@ -12,7 +12,7 @@ Open or reopen the tray through **View > Component Tray**. Dock it below the for
 
 ## Usage
 
-Select a non-visual component in the palette and click the tray, or drag it onto the tray. New components are selected automatically. Components inserted through the tray use available design-time positions where possible.
+Select a non-visual component in the palette and click the tray, or drag it onto the tray. New components are selected automatically. Component placement is handled by the Lazarus designer.
 
 Right-click a component to access its editor, rename it or use clipboard commands. Right-click the background for display options.
 

@@ -50,7 +50,14 @@ type
   TTrayWindow = class(TPanel)
   private
     Host: TCustomForm;
-    Splitter: TSplitter;
+    Splitter: TPanel;
+    ResizeOrigin, ResizeHeight: Integer;
+    ResizingTray: Boolean;
+    procedure SplitterDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+    procedure SplitterUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure FitTray(Sender: TObject);
+    procedure SetTrayHeight(AHeight: Integer);
     Surface: TPaintBox;
     Scroll: TScrollBox;
     NameEdit: TEdit;
@@ -962,16 +969,66 @@ begin
   if Parent=AParent then Exit;
   ReleaseDesigner;
   Hide;
-  Splitter.Parent:=nil;
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
   Parent:=AParent;
   if AParent<>nil then
   begin
     Align:=alBottom;
-    Splitter.Parent:=AParent;
-    Splitter.Align:=alBottom;
-    Splitter.Top:=Top-1;
+    Splitter.Height:=Px(8);
+    Splitter.BringToFront;
     Show;
   end;
+end;
+
+procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
+begin
+  if Parent=nil then Exit;
+  Height:=EnsureRange(AHeight,Px(36),Max(Px(36),Parent.ClientHeight-Px(80)));
+end;
+
+procedure TTrayWindow.SplitterDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if Button<>mbLeft then Exit;
+  ResizeOrigin:=Splitter.ClientToScreen(Point(X,Y)).Y;
+  ResizeHeight:=Height;
+  ResizingTray:=True;
+  Splitter.MouseCapture:=True;
+end;
+
+procedure TTrayWindow.SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+begin
+  if not ResizingTray then Exit;
+  if not (ssLeft in Shift) then
+  begin
+    ResizingTray:=False;
+    Splitter.MouseCapture:=False;
+    Exit;
+  end;
+  SetTrayHeight(ResizeHeight+ResizeOrigin-Splitter.ClientToScreen(Point(X,Y)).Y);
+end;
+
+procedure TTrayWindow.SplitterUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if Button<>mbLeft then Exit;
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
+end;
+
+procedure TTrayWindow.FitTray(Sender: TObject);
+var Extent: TSize;
+    H: Integer;
+begin
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
+  RefreshItems;
+  Extent:=Flow(Max(1,Scroll.Width));
+  H:=Extent.cy+Splitter.Height;
+  if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
+  SetTrayHeight(H);
+  Layout;
 end;
 
 procedure TTrayWindow.SurfaceLeave(Sender: TObject);
@@ -1022,9 +1079,20 @@ begin
   BevelOuter:=bvNone;
   Visible:=False;
   SetBounds(0,0,420,220);
-  Splitter:=TSplitter.Create(Self);
-  Splitter.Align:=alBottom;
-  Splitter.Height:=5;
+  Splitter:=TPanel.Create(Self);
+  Splitter.Parent:=Self;
+  Splitter.Align:=alTop;
+  Splitter.Height:=Px(8);
+  Splitter.BevelOuter:=bvRaised;
+  Splitter.Color:=clBtnFace;
+  Splitter.ParentColor:=False;
+  Splitter.Cursor:=crSizeNS;
+  Splitter.Hint:='Drag to resize; double-click to fit components';
+  Splitter.ShowHint:=True;
+  Splitter.OnMouseDown:=@SplitterDown;
+  Splitter.OnMouseMove:=@SplitterMove;
+  Splitter.OnMouseUp:=@SplitterUp;
+  Splitter.OnDblClick:=@FitTray;
   DoubleBuffered:=True;
   Hot:=-1;
   FocusIndex:=-1;

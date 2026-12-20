@@ -108,6 +108,7 @@ type
     procedure SelectItem(Index: Integer; Shift: TShiftState);
     procedure FocusAdded(C: TComponent);
     procedure InsertPalette;
+    function FindFreeDesignPosition(out X,Y: Integer): Boolean;
     procedure ShowKeyboardMenu;
     procedure BuildMenu(Sender: TObject);
     procedure MenuClick(Sender: TObject);
@@ -1550,6 +1551,43 @@ begin
     end;
 end;
 
+function TTrayWindow.FindFreeDesignPosition(out X,Y: Integer): Boolean;
+const Gap=64;
+var D: TComponentEditorDesigner;
+    Root,C: TComponent;
+    I,Col,Row,Cols,Rows: Integer;
+    CX,CY: SmallInt;
+    Free: Boolean;
+begin
+  Result:=False;
+  D:=Designer;
+  if (D=nil) or (D.Form=nil) then Exit;
+  Root:=D.LookupRoot;
+  Cols:=Max(0,(D.Form.ClientWidth-16) div Gap);
+  Rows:=Max(0,(D.Form.ClientHeight-16) div Gap);
+  for Row:=Rows-1 downto 0 do
+    for Col:=0 to Cols-1 do
+    begin
+      X:=8+Col*Gap;
+      Y:=8+Row*Gap;
+      Free:=True;
+      for I:=0 to Root.ComponentCount-1 do
+      begin
+        C:=Root.Components[I];
+        if (C is TControl) or C.HasParent or
+           (csSubComponent in C.ComponentStyle) then Continue;
+        CX:=SmallInt(C.DesignInfo and $FFFF);
+        CY:=SmallInt((LongWord(C.DesignInfo) shr 16) and $FFFF);
+        if (Abs(X-CX)<Gap) and (Abs(Y-CY)<Gap) then
+        begin
+          Free:=False;
+          Break;
+        end;
+      end;
+      if Free then Exit(True);
+    end;
+end;
+
 procedure TTrayWindow.InsertPalette;
 var R: TRegisteredComponent;
     K: TComponentClass;
@@ -1567,7 +1605,8 @@ begin
     Manager.WantFilter:=Opt.Filter;
   end;
   if GlobalDesignHook.LookupRoot<>D.LookupRoot then SelectItem(-1,[]);
-  if not FormEditingHook.GetDefaultComponentPosition(K,D.LookupRoot,X,Y) then Exit;
+  if not FindFreeDesignPosition(X,Y) then
+    if not FormEditingHook.GetDefaultComponentPosition(K,D.LookupRoot,X,Y) then Exit;
   D.AddComponent(R,K,D.LookupRoot,X,Y,0,0);
   Dirty:=True;
 end;

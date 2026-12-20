@@ -47,9 +47,10 @@ type
     function DrawNonVisualComponents(ALookupRoot: TComponent): Boolean; override;
   end;
 
-  TTrayWindow = class(TForm)
+  TTrayWindow = class(TPanel)
   private
     Host: TCustomForm;
+    Splitter: TSplitter;
     Surface: TPaintBox;
     Scroll: TScrollBox;
     NameEdit: TEdit;
@@ -85,7 +86,7 @@ type
     procedure FormResize(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormHide(Sender: TObject);
-    procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
+    procedure AttachToDesigner(AParent: TWinControl);
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
@@ -462,6 +463,7 @@ end;
 
 procedure TManager.Tick(Sender: TObject);
 var D: TComponentEditorDesigner;
+    P: TWinControl;
 begin
   if (Sender<>Timer) or Busy or Application.Terminated or
      (ActivePopupMenu<>nil) or (FormEditingHook=nil) or
@@ -470,14 +472,21 @@ begin
   ConnectHook;
   Busy:=True;
   try
-    if not Opt.OpenedOnce then
-      if TrayWindow<>nil then
-      begin
-        Opt.OpenedOnce:=True;
-        Settings(False);
-      end
-      else if ActiveDesigner<>nil then ShowTrayWindow(Self);
-    if TrayWindow<>nil then TrayWindow.Sync;
+    D:=ActiveDesigner;
+    P:=nil;
+    if (D<>nil) and (D.Form<>nil) and D.Form.Showing then
+    begin
+      P:=D.Form.Parent;
+      while (P<>nil) and not P.ClassNameIs('TResizer') do P:=P.Parent;
+      if P<>nil then P:=P.Parent;
+      if (P<>nil) and ((csDesigning in P.ComponentState) or not P.Showing) then P:=nil;
+    end;
+    if (P<>nil) and (TrayWindow=nil) then TrayWindow:=TTrayWindow.Create(Self);
+    if TrayWindow<>nil then
+    begin
+      TrayWindow.AttachToDesigner(P);
+      TrayWindow.Sync;
+    end;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
       D:=TrayWindow.Designer;
@@ -948,10 +957,21 @@ begin
   Arrange;
 end;
 
-procedure TTrayWindow.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+procedure TTrayWindow.AttachToDesigner(AParent: TWinControl);
 begin
+  if Parent=AParent then Exit;
   ReleaseDesigner;
-  CloseAction:=caHide;
+  Hide;
+  Splitter.Parent:=nil;
+  Parent:=AParent;
+  if AParent<>nil then
+  begin
+    Align:=alBottom;
+    Splitter.Parent:=AParent;
+    Splitter.Align:=alBottom;
+    Splitter.Top:=Top-1;
+    Show;
+  end;
 end;
 
 procedure TTrayWindow.SurfaceLeave(Sender: TObject);
@@ -997,12 +1017,14 @@ end;
 
 constructor TTrayWindow.Create(AOwner: TComponent);
 begin
-  inherited CreateNew(AOwner);
-  Caption:='Component Tray';
+  inherited Create(AOwner);
+  Caption:='';
+  BevelOuter:=bvNone;
+  Visible:=False;
   SetBounds(0,0,420,220);
-  BorderStyle:=bsSizeable;
-  ShowInTaskBar:=stNever;
-  Position:=poDesigned;
+  Splitter:=TSplitter.Create(Self);
+  Splitter.Align:=alBottom;
+  Splitter.Height:=5;
   DoubleBuffered:=True;
   Hot:=-1;
   FocusIndex:=-1;
@@ -1039,9 +1061,6 @@ begin
   NameEdit.Parent:=Self;
   NameEdit.OnExit:=@NameExit;
   OnResize:=@FormResize;
-  OnShow:=@FormShow;
-  OnHide:=@FormHide;
-  OnClose:=@FormClose;
   HeaderSize:=Px(24);
   Arrange;
   TrayWindow:=Self;
@@ -1118,7 +1137,7 @@ end;
 
 function TTrayWindow.Px(N: Integer): Integer;
 begin
-  Result:=Scale96ToForm(N);
+  Result:=MulDiv(N,Font.PixelsPerInch,96);
 end;
 
 function TTrayWindow.TrayShowing: Boolean;
@@ -1831,7 +1850,7 @@ end;
 
 procedure ShowTrayWindow(Sender: TObject);
 begin
-  IDEWindowCreators.ShowForm(TrayWindowName,True);
+  if Manager<>nil then Manager.Tick(Manager.Timer);
   if TrayWindow<>nil then
   begin
     TrayWindow.Sync;
@@ -1841,16 +1860,6 @@ begin
       if Manager<>nil then Manager.Settings(False);
     end;
   end;
-end;
-
-procedure CreateTrayWindow(Sender: TObject; aFormName: string;
-  var AForm: TCustomForm; DoDisableAutoSizing: Boolean);
-begin
-  if not SameText(aFormName,TrayWindowName) then Exit;
-  IDEWindowCreators.CreateForm(TrayWindow,TTrayWindow,DoDisableAutoSizing,
-    LazarusIDE.OwningComponent);
-  TrayWindow.Name:=aFormName;
-  AForm:=TrayWindow;
 end;
 
 procedure Register;
@@ -1865,8 +1874,7 @@ begin
     CleanIDEShortCut,CleanIDEShortCut,nil,@ShowTrayWindow);
   RegisterIDEMenuCommand(itmViewMainWindows,'ViewComponentTray','Component Tray',
     nil,nil,Cmd,'menu_view_components');
-  IDEWindowCreators.Add(TrayWindowName,@CreateTrayWindow,nil,
-    '25%','70%','+65%','+20%','SourceNotebook',alBottom);
+
 end;
 
 finalization

@@ -1557,7 +1557,7 @@ var D: TComponentEditorDesigner;
     Root,C: TComponent;
     I,Col,Row,Cols,Rows: Integer;
     CX,CY: SmallInt;
-    Free: Boolean;
+    PositionAvailable: Boolean;
 begin
   Result:=False;
   D:=Designer;
@@ -1570,7 +1570,7 @@ begin
     begin
       X:=8+Col*Gap;
       Y:=8+Row*Gap;
-      Free:=True;
+      PositionAvailable:=True;
       for I:=0 to Root.ComponentCount-1 do
       begin
         C:=Root.Components[I];
@@ -1580,11 +1580,11 @@ begin
         CY:=SmallInt((LongWord(C.DesignInfo) shr 16) and $FFFF);
         if (Abs(X-CX)<Gap) and (Abs(Y-CY)<Gap) then
         begin
-          Free:=False;
+          PositionAvailable:=False;
           Break;
         end;
       end;
-      if Free then Exit(True);
+      if PositionAvailable then Exit(True);
     end;
 end;
 

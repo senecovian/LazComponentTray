@@ -1,47 +1,57 @@
 # LazComponentTray
 
-An embedded panel at the bottom of the Lazarus Designer tab for managing non-visual components such as timers, menus, image lists and datasets. Selecting a component in the tray also selects it in the Object Inspector.
+A component tray for the Lazarus form designer. It sits at the bottom of the Designer tab and gives non-visual components (timers, menus, image lists, datasets, etc.) a place of their own instead of cluttering up the form.
+
+Selecting a component in the tray also selects it in the Object Inspector.
 
 ![Screenshot](docs/screenshot.png)
 
 ## Installation
 
-1. Use Lazarus trunk with the bundled DockedFormEditor package enabled. Open `lazcomponenttray.lpk`.
-2. Choose **Use > Install** and rebuild the IDE.
-3. Open a form in the designer.
+Requires Lazarus trunk with the bundled `DockedFormEditor` package enabled.
 
-Switching to Code or Anchors hides the tray with the Designer page. **View > Component Tray** toggles the tray globally. Drag its top edge to resize it or double-click the edge to fit the contents. The tray remembers its height and visibility.
+1. Open `lazcomponenttray.lpk` in Lazarus.
+2. Select **Use > Install** and rebuild the IDE.
+3. Open a form in the designer.
 
 ## Usage
 
-Select a non-visual component in the palette and click the tray, or drag it onto the tray. New components are selected automatically. Component placement is handled by the Lazarus designer.
+To add a component, select it from the component palette and click anywhere in the tray. You can also drag it directly onto the tray. Newly added components are selected automatically.
 
-Right-click a component to access its editor, rename it or use clipboard commands. Right-click the background for display options.
+Right-click a component to open its editor, rename it, cut, copy or paste. Right-click an empty area of the tray to change how components are displayed.
 
-- Views: Icons, Small Icons, Details.
-- Sort by creation order, name, type, or type and name.
-- Group by type, category or package.
-- Filter the component palette to non-visual components.
-- Show or hide non-visual component icons on the form.
+The tray supports:
 
-Disabling the tray restores the designer's original icon visibility. Sorting, grouping and resizing the tray do not change component positions on the form.
+- Icons, Small Icons and Details views.
+- Sorting by creation order, name, type, or type and name.
+- Grouping by type, category or package.
+- Filtering the component palette to show only non-visual components.
+- Hiding non-visual component icons on the form.
 
-## Shortcuts
+Drag the top edge of the tray to resize it, or double-click it to fit the contents.
+
+The tray is only visible on the Designer tab. You can turn it on or off from **View > Component Tray**.
+
+Sorting, grouping and resizing have no effect on component positions on the form. Turning off the tray restores the designer's original icon visibility.
+
+## Keyboard shortcuts
 
 | Action | Shortcut |
 | --- | --- |
 | Navigate | Arrow keys, Home, End |
-| Toggle selection | Ctrl+click |
-| Select a range | Shift+click or Shift+arrow |
+| Toggle selection | Ctrl+Click |
+| Select a range | Shift+Click or Shift+Arrow |
 | Select all | Ctrl+A |
 | Open component editor | Double-click or Enter |
 | Rename | F2 |
 | Context menu | Shift+F10 |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Delete | Del |
-| Toggle icons on form | Ctrl+H |
+| Show/hide icons on form | Ctrl+H |
 
-Tray preferences are stored in `lazcomponenttray.xml` in the Lazarus configuration directory.
+## Settings
+
+The tray remembers its height and visibility between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
 
 ## License
 

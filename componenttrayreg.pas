@@ -23,14 +23,14 @@ const
   TrayWindowName = 'ComponentTrayWindow';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdCollapse=9; cmdFilter=10;
+  cmdAll=7; cmdIcons=8; cmdFilter=10;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
 type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Collapsed, Icons, Filter, OpenedOnce: Boolean;
+    Icons, Filter, OpenedOnce: Boolean;
   end;
 
   TEntry = record
@@ -50,13 +50,10 @@ type
   TTrayWindow = class(TForm)
   private
     Host: TCustomForm;
-    Header: TPanel;
-    HeaderTitle: TLabel;
-    CollapseButton, EyeButton: TSpeedButton;
     Surface: TPaintBox;
     Scroll: TScrollBox;
     NameEdit: TEdit;
-    EditingName, AnchorName, CollapseIcon: string;
+    EditingName, AnchorName: string;
     EditingComponent: TComponent;
     TrayMenu: TPopupMenu;
     Editor: TBaseComponentEditor;
@@ -67,8 +64,8 @@ type
     end;
     DragCol, DragStart, DragSize, LastWidth, LastHeight, LastPPI: Integer;
     Hot, FocusIndex, RevealIndex, HeaderSize, RowSize, IconSize: Integer;
-    InLayout, ItemMenu, Dirty, Selecting, ExtendSelection, AutoExpanded: Boolean;
-    EyeIconSet, OriginalIcons, HasOriginalIcons: Boolean;
+    InLayout, ItemMenu, Dirty, Selecting, ExtendSelection: Boolean;
+    OriginalIcons, HasOriginalIcons: Boolean;
     DragOrigin: TPoint;
     Marquee: TRect;
     procedure MoveMarquee(X,Y: Integer);
@@ -89,9 +86,6 @@ type
     procedure FormShow(Sender: TObject);
     procedure FormHide(Sender: TObject);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
-    procedure UpdateHeader;
-    procedure CollapseClick(Sender: TObject);
-    procedure EyeClick(Sender: TObject);
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
@@ -101,7 +95,6 @@ type
     function TrayShowing: Boolean;
     procedure Sync;
     procedure RefreshItems;
-    procedure PositionContent;
     procedure Layout;
     procedure Arrange;
     procedure DrawSurface(Sender: TObject);
@@ -110,7 +103,6 @@ type
     procedure TrayMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure DoubleClick(Sender: TObject);
     procedure SelectItem(Index: Integer; Shift: TShiftState);
-    function Collapsed: Boolean;
     procedure FocusAdded(C: TComponent);
     procedure InsertPalette;
     procedure ShowKeyboardMenu;
@@ -352,7 +344,6 @@ begin
     Number('Group',Opt.Group,0,3);
     Number('Sort',Opt.Sort,0,3);
     for I:=0 to 4 do Number('Columns/'+Columns[I],Opt.Col[I],44,1600);
-    Flag('Collapsed',Opt.Collapsed);
     Flag('ShowIcons',Opt.Icons);
     Flag('FilterPalette',Opt.Filter);
     Flag('OpenedOnce',Opt.OpenedOnce);
@@ -729,6 +720,14 @@ begin
   C.Brush.Color:=clWindow;
   Clip:=C.ClipRect;
   C.FillRect(Clip);
+  if Length(Entries)=0 then
+  begin
+    C.Font.Color:=clGrayText;
+    R:=Rect(Px(8),Px(8),Max(Px(9),Surface.Width-Px(8)),Px(40));
+    if Designer=nil then LabelIn(C,R,'No active form designer.')
+    else LabelIn(C,R,'No non-visual components.');
+    Exit;
+  end;
   TrayFocused:=Scroll.Focused or Focused;
   if Opt.View=2 then
   begin
@@ -840,12 +839,6 @@ begin
   end;
   if Scroll.CanFocus then Scroll.SetFocus
   else if CanFocus then SetFocus;
-  if (Sender=Header) or (Sender=HeaderTitle) then
-  begin
-    if (Button<>mbLeft) or (ssDouble in Shift) then Exit;
-    if IDEComponentPalette.Selected<>nil then InsertPalette;
-    Exit;
-  end;
   if (Sender=Surface) and (Opt.View=2) and (Y<HeaderSize) and (Button=mbLeft) then
   begin
     DragCol:=ColumnAt(X);
@@ -1018,48 +1011,9 @@ begin
   Dirty:=True;
   TrayMenu:=TPopupMenu.Create(Self);
   TrayMenu.OnPopup:=@BuildMenu;
-  Header:=TPanel.Create(Self);
-  Header.Parent:=Self;
-  Header.BevelOuter:=bvNone;
-  Header.Color:=clBtnFace;
-  Header.Caption:='';
-  Header.ShowHint:=True;
-  Header.Hint:='Components';
-  Header.PopupMenu:=TrayMenu;
-  Header.OnMouseDown:=@TrayMouseDown;
-  CollapseButton:=TSpeedButton.Create(Self);
-  CollapseButton.Parent:=Header;
-  CollapseButton.Align:=alLeft;
-  CollapseButton.Flat:=True;
-  CollapseButton.Transparent:=True;
-  CollapseButton.ShowCaption:=False;
-  CollapseButton.Spacing:=0;
-  CollapseButton.OnClick:=@CollapseClick;
-  CollapseButton.ShowHint:=True;
-  CollapseButton.Hint:='Collapse or expand the tray.';
-  EyeButton:=TSpeedButton.Create(Self);
-  EyeButton.Parent:=Header;
-  EyeButton.Align:=alRight;
-  EyeButton.Flat:=True;
-  EyeButton.Transparent:=True;
-  EyeButton.ShowCaption:=False;
-  EyeButton.Spacing:=0;
-  EyeButton.GroupIndex:=1;
-  EyeButton.AllowAllUp:=True;
-  EyeButton.OnClick:=@EyeClick;
-  EyeButton.ShowHint:=True;
-  EyeButton.Hint:='Show or hide components on the form.';
-  HeaderTitle:=TLabel.Create(Self);
-  HeaderTitle.Parent:=Header;
-  HeaderTitle.Align:=alClient;
-  HeaderTitle.AutoSize:=False;
-  HeaderTitle.Alignment:=taLeftJustify;
-  HeaderTitle.Layout:=tlCenter;
-  HeaderTitle.Transparent:=True;
-  HeaderTitle.OnMouseDown:=@TrayMouseDown;
-  HeaderTitle.PopupMenu:=TrayMenu;
   Scroll:=TScrollBox.Create(Self);
   Scroll.Parent:=Self;
+  Scroll.Align:=alClient;
   Scroll.DoubleBuffered:=True;
   Scroll.VertScrollBar.Tracking:=True;
   Scroll.HorzScrollBar.Tracking:=True;
@@ -1106,8 +1060,6 @@ begin
     Scroll.OnEnter:=nil;
     Scroll.OnExit:=nil;
   end;
-  if CollapseButton<>nil then CollapseButton.OnClick:=nil;
-  if EyeButton<>nil then EyeButton.OnClick:=nil;
   if TrayMenu<>nil then TrayMenu.OnPopup:=nil;
   Editor.Free;
   if TrayWindow=Self then TrayWindow:=nil;
@@ -1150,7 +1102,6 @@ begin
   Dirty:=False;
   Selecting:=False;
   ItemMenu:=False;
-  AutoExpanded:=False;
   Hot:=-1;
   FocusIndex:=-1;
   RevealIndex:=-1;
@@ -1243,33 +1194,13 @@ begin
   end;
 end;
 
-procedure TTrayWindow.PositionContent;
-var Closed: Boolean;
-begin
-  Closed:=Collapsed or (Length(Entries)=0);
-  Scroll.Visible:=not Closed;
-  if Closed then Header.SetBounds(0,0,Max(1,ClientWidth),Max(1,ClientHeight))
-  else
-  begin
-    Header.SetBounds(0,0,Max(1,ClientWidth),HeaderSize);
-    Scroll.SetBounds(0,HeaderSize,Max(1,ClientWidth),Max(1,ClientHeight-HeaderSize));
-    Layout;
-  end;
-  CollapseButton.Width:=HeaderSize;
-  CollapseButton.Height:=HeaderSize;
-  EyeButton.Width:=HeaderSize;
-  EyeButton.Height:=HeaderSize;
-  UpdateHeader;
-end;
-
 procedure TTrayWindow.Arrange;
 var
-  Closed: Boolean;
   W,I: Integer;
   Measure: TBitmap;
 begin
   if InLayout or (csDestroying in ComponentState) or
-     (Header=nil) or (Scroll=nil) or (Surface=nil) then Exit;
+     (Scroll=nil) or (Surface=nil) then Exit;
   InLayout:=True;
   DisableAlign;
   try
@@ -1287,10 +1218,8 @@ begin
     finally
       Measure.Free;
     end;
-    Closed:=Collapsed or (Length(Entries)=0);
-    if HeaderSize<=0 then HeaderSize:=Px(24);
-    PositionContent;
-    if Closed then Scroll.VertScrollBar.Position:=0;
+    Layout;
+    Surface.Invalidate;
     LastWidth:=ClientWidth;
     LastHeight:=ClientHeight;
     LastPPI:=Px(96);
@@ -1358,13 +1287,14 @@ begin
       if (C is TControl) or (C.Name='') or (csSubComponent in C.ComponentStyle)
          or (csDestroying in C.ComponentState) or C.HasParent then Continue;
       R:=IDEComponentPalette.FindRegComponent(C.ClassType);
-      if not Eligible(R) then Continue;
+      if (C is TMenuItem) or (C is TBasicAction) then Continue;
       E:=Default(TEntry);
       E.Comp:=C;
       E.Ordinal:=I;
       E.Data[0]:=C.Name;
       E.Data[1]:=C.ClassName;
-      E.Data[2]:=R.OrigPageName;
+      if R<>nil then E.Data[2]:=R.OrigPageName
+      else E.Data[2]:='(unregistered)';
       E.Data[3]:='(unknown)';
       E.Data[4]:=C.UnitName;
       if ((Opt.View=2) or (Opt.Group=3)) and (PackageEditingInterface<>nil) then
@@ -1536,48 +1466,6 @@ begin
   Reveal(Target);
 end;
 
-procedure TTrayWindow.UpdateHeader;
-var S,ImageName: string;
-    Closed: Boolean;
-begin
-  if (Header=nil) or (CollapseButton=nil) or (EyeButton=nil) or (HeaderTitle=nil) then Exit;
-  if HeaderSize<=0 then Exit;
-  Closed:=Collapsed or (Length(Entries)=0);
-  if Closed then ImageName:='arrow_down' else ImageName:='arrow_up';
-  if CollapseIcon<>ImageName then
-  begin
-    CollapseIcon:=ImageName;
-    IDEImages.AssignImage(CollapseButton,ImageName,16);
-  end;
-  if not EyeIconSet then
-  begin
-    EyeIconSet:=True;
-    IDEImages.AssignImage(EyeButton,'menu_view_components',16);
-  end;
-  CollapseButton.Enabled:=Length(Entries)>0;
-  EyeButton.Down:=Opt.Icons;
-  CollapseButton.Align:=alLeft;
-  EyeButton.Align:=alRight;
-  HeaderTitle.BorderSpacing.Left:=Px(6);
-  HeaderTitle.BorderSpacing.Right:=Px(4);
-  HeaderTitle.Visible:=True;
-  S:=Format('Components (%d)',[Length(Entries)]);
-  HeaderTitle.Canvas.Font.Assign(HeaderTitle.Font);
-  if Header.ClientWidth-2*HeaderSize<HeaderTitle.Canvas.TextWidth(S)+Px(8) then
-    S:=IntToStr(Length(Entries));
-  HeaderTitle.Caption:=S;
-end;
-
-procedure TTrayWindow.CollapseClick(Sender: TObject);
-begin
-  Command(cmdCollapse);
-end;
-
-procedure TTrayWindow.EyeClick(Sender: TObject);
-begin
-  Command(cmdIcons);
-end;
-
 function TTrayWindow.ColumnAt(X: Integer): Integer;
 var I,N: Integer;
 begin
@@ -1634,22 +1522,12 @@ begin
   end;
 end;
 
-function TTrayWindow.Collapsed: Boolean;
-begin
-  Result:=Opt.Collapsed and not AutoExpanded;
-end;
-
 procedure TTrayWindow.FocusAdded(C: TComponent);
 var I: Integer;
 begin
   for I:=0 to High(Entries) do
     if Entries[I].Comp=C then
     begin
-      if Collapsed then
-      begin
-        AutoExpanded:=True;
-        Arrange;
-      end;
       if Manager.SinglePlacement or not Entries[I].Selected then SelectItem(I,[]);
       FocusIndex:=I;
       AnchorName:=C.Name;
@@ -1749,7 +1627,8 @@ var C: TComponent;
     Rebuild: Boolean;
 begin
   D:=Designer;
-  if D=nil then Exit;
+  if (D=nil) and (ID<cmdIcons) then Exit;
+  if (D=nil) and (ID>=cmdVerb) then Exit;
   RefreshItems;
   C:=Current;
   if ID>=cmdVerb then
@@ -1788,11 +1667,6 @@ begin
       end;
     cmdAll: SelectItem(-2,[]);
     cmdIcons: Opt.Icons:=not Opt.Icons;
-    cmdCollapse:
-      begin
-        Opt.Collapsed:=not Collapsed;
-        AutoExpanded:=False;
-      end;
     cmdFilter:
       begin
         Opt.Filter:=not Opt.Filter;
@@ -1821,14 +1695,15 @@ begin
   if ID>=cmdIcons then
   begin
     if Manager<>nil then Manager.Changed(Rebuild);
-    if ID=cmdCollapse then Arrange
-    else if ID=cmdIcons then
+    if ID=cmdIcons then
     begin
       Sync;
-      UpdateHeader;
       Surface.Invalidate;
     end
-    else if Rebuild then Sync;
+    else if Rebuild then
+    begin
+      if D=nil then Arrange else Sync;
+    end;
   end;
 end;
 
@@ -1849,7 +1724,7 @@ begin
     Reveal(I);
     P:=Surface.ClientToScreen(Point(Entries[I].Box.Left+Px(8),Entries[I].Box.Bottom));
   end
-  else P:=Header.ClientToScreen(Point(Px(8),Header.Height));
+  else P:=Scroll.ClientToScreen(Point(Px(8),Px(8)));
   TrayMenu.PopUp(P.X,P.Y);
 end;
 
@@ -1888,7 +1763,17 @@ begin
   Root.Clear;
   FreeAndNil(Editor);
   D:=Designer;
-  if D=nil then Exit;
+  if D=nil then
+  begin
+    Options:=Root;
+    Choices('View',cmdView,Opt.View,['Icons','Small Icons','Details']);
+    Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
+    Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
+    Add(Options,'-',0);
+    Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
+    Add(Options,'Show Icons on Form',cmdIcons).Checked:=Opt.Icons;
+    Exit;
+  end;
   RefreshItems;
   C:=Current;
   Count:=0;
@@ -1934,9 +1819,6 @@ begin
   Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
   Add(Options,'-',0);
-  if Collapsed then Add(Options,'Expand Tray',cmdCollapse)
-  else Add(Options,'Collapse Tray',cmdCollapse,0,Length(Entries)>0);
-  Add(Options,'-',0);
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
 end;
@@ -1978,7 +1860,7 @@ begin
   RegisterIDEMenuCommand(itmViewMainWindows,'ViewComponentTray','Component Tray',
     nil,nil,Cmd,'menu_view_components');
   IDEWindowCreators.Add(TrayWindowName,@CreateTrayWindow,nil,
-    '78%','50%','+18%','+25%');
+    '25%','70%','+65%','+20%','SourceNotebook',alBottom);
 end;
 
 finalization

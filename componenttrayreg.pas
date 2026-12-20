@@ -95,6 +95,9 @@ type
     function TrayShowing: Boolean;
     procedure Sync;
     procedure RefreshItems;
+    function MembersChanged(Root: TComponent): Boolean;
+    procedure RebuildEntries(Root: TComponent);
+    procedure SyncSelection;
     procedure Layout;
     procedure Arrange;
     procedure DrawSurface(Sender: TObject);
@@ -190,8 +193,9 @@ begin
     Result:=ValidDesigner(D);
   end;
   if Result<>nil then Exit;
+  if Root<>nil then Exit;
   F:=LazarusIDE.LastFormActivated;
-  if (F<>nil) and (F.Designer is TComponentEditorDesigner) then
+  if (F<>nil) and F.Showing and (F.Designer is TComponentEditorDesigner) then
     Result:=ValidDesigner(F.Designer);
 end;
 
@@ -467,22 +471,12 @@ begin
   Busy:=True;
   try
     if not Opt.OpenedOnce then
-    begin
       if TrayWindow<>nil then
       begin
         Opt.OpenedOnce:=True;
         Settings(False);
       end
-      else if ActiveDesigner<>nil then
-      begin
-        ShowTrayWindow(Self);
-        if TrayWindow<>nil then
-        begin
-          Opt.OpenedOnce:=True;
-          Settings(False);
-        end;
-      end;
-    end;
+      else if ActiveDesigner<>nil then ShowTrayWindow(Self);
     if TrayWindow<>nil then TrayWindow.Sync;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
@@ -951,6 +945,7 @@ end;
 procedure TTrayWindow.FormHide(Sender: TObject);
 begin
   ReleaseDesigner;
+  Arrange;
 end;
 
 procedure TTrayWindow.FormClose(Sender: TObject; var CloseAction: TCloseAction);
@@ -979,6 +974,11 @@ end;
 
 procedure TTrayWindow.Notification(AComponent: TComponent; Operation: TOperation);
 begin
+  if (Operation=opRemove) and (AComponent=EditingComponent) then
+  begin
+    EditingComponent:=nil;
+    if NameEdit<>nil then NameEdit.Hide;
+  end;
   if (Operation=opRemove) and (AComponent=Host) then
   begin
     if (EditingComponent<>nil) and (EditingComponent.Owner=AComponent) then
@@ -1241,89 +1241,82 @@ begin
   if Result=0 then Result:=A.Ordinal-B.Ordinal;
 end;
 
-procedure TTrayWindow.RefreshItems;
-var Root,C: TComponent;
+function TTrayWindow.MembersChanged(Root: TComponent): Boolean;
+var I: Integer;
+    C: TComponent;
+begin
+  if Dirty or (Root.ComponentCount<>Length(Members)) then Exit(True);
+  for I:=0 to High(Members) do
+  begin
+    C:=Root.Components[I];
+    if (Members[I].Instance<>C) or (Members[I].ComponentName<>C.Name) then Exit(True);
+  end;
+  Result:=False;
+end;
+
+procedure TTrayWindow.RebuildEntries(Root: TComponent);
+var C: TComponent;
     I,J,N: Integer;
-    S: TPersistentSelectionList;
     R: TRegisteredComponent;
     P: TIDEPackage;
     E: TEntry;
-    NeedsRepaint: Boolean;
-    D: TComponentEditorDesigner;
 begin
-  D:=Designer;
-  if D=nil then
+  SetLength(Members,Root.ComponentCount);
+  Dirty:=False;
+  SetLength(Entries,0);
+  for I:=0 to Root.ComponentCount-1 do
   begin
-    if Length(Entries)>0 then
+    C:=Root.Components[I];
+    Members[I].Instance:=C;
+    Members[I].ComponentName:=C.Name;
+    if (C is TControl) or (C.Name='') or (csSubComponent in C.ComponentStyle)
+       or (csDestroying in C.ComponentState) or C.HasParent then Continue;
+    R:=IDEComponentPalette.FindRegComponent(C.ClassType);
+    if (C is TMenuItem) or (C is TBasicAction) then Continue;
+    E:=Default(TEntry);
+    E.Comp:=C;
+    E.Ordinal:=I;
+    E.Data[0]:=C.Name;
+    E.Data[1]:=C.ClassName;
+    if R<>nil then E.Data[2]:=R.OrigPageName
+    else E.Data[2]:='(unregistered)';
+    E.Data[3]:='(unknown)';
+    E.Data[4]:=C.UnitName;
+    if ((Opt.View=2) or (Opt.Group=3)) and (PackageEditingInterface<>nil) then
     begin
-      ClearItems;
-      Arrange;
-      Surface.Invalidate;
+      P:=PackageEditingInterface.FindInstalledPackageWithUnit(E.Data[4]);
+      if P<>nil then E.Data[3]:=P.Name;
     end;
-    Exit;
+    E.Glyph24:=IDEImages.GetImageIndex(E.Data[4]+'.'+E.Data[1],24);
+    if E.Glyph24<0 then E.Glyph24:=IDEImages.GetImageIndex(E.Data[1],24);
+    if E.Glyph24<0 then E.Glyph24:=IDEImages.GetImageIndex('default',24);
+    E.Glyph16:=IDEImages.GetImageIndex(E.Data[4]+'.'+E.Data[1],16);
+    if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex(E.Data[1],16);
+    if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex('default',16);
+    N:=Length(Entries);
+    SetLength(Entries,N+1);
+    J:=N;
+    while (J>0) and (Compare(E,Entries[J-1])<0) do
+    begin
+      Entries[J]:=Entries[J-1];
+      Dec(J);
+    end;
+    Entries[J]:=E;
   end;
-  Root:=D.LookupRoot;
-  NeedsRepaint:=Dirty or (Root.ComponentCount<>Length(Members));
-  if not NeedsRepaint then
-    for I:=0 to High(Members) do
-    begin
-      C:=Root.Components[I];
-      if (Members[I].Instance<>C) or (Members[I].ComponentName<>C.Name) then
-      begin
-        NeedsRepaint:=True;
-        Break;
-      end;
-    end;
-  if NeedsRepaint then
-  begin
-    SetLength(Members,Root.ComponentCount);
-    Dirty:=False;
-    SetLength(Entries,0);
-    for I:=0 to Root.ComponentCount-1 do
-    begin
-      C:=Root.Components[I];
-      Members[I].Instance:=C;
-      Members[I].ComponentName:=C.Name;
-      if (C is TControl) or (C.Name='') or (csSubComponent in C.ComponentStyle)
-         or (csDestroying in C.ComponentState) or C.HasParent then Continue;
-      R:=IDEComponentPalette.FindRegComponent(C.ClassType);
-      if (C is TMenuItem) or (C is TBasicAction) then Continue;
-      E:=Default(TEntry);
-      E.Comp:=C;
-      E.Ordinal:=I;
-      E.Data[0]:=C.Name;
-      E.Data[1]:=C.ClassName;
-      if R<>nil then E.Data[2]:=R.OrigPageName
-      else E.Data[2]:='(unregistered)';
-      E.Data[3]:='(unknown)';
-      E.Data[4]:=C.UnitName;
-      if ((Opt.View=2) or (Opt.Group=3)) and (PackageEditingInterface<>nil) then
-      begin
-        P:=PackageEditingInterface.FindInstalledPackageWithUnit(E.Data[4]);
-        if P<>nil then E.Data[3]:=P.Name;
-      end;
-      E.Glyph24:=IDEImages.GetImageIndex(E.Data[4]+'.'+E.Data[1],24);
-      if E.Glyph24<0 then E.Glyph24:=IDEImages.GetImageIndex(E.Data[1],24);
-      if E.Glyph24<0 then E.Glyph24:=IDEImages.GetImageIndex('default',24);
-      E.Glyph16:=IDEImages.GetImageIndex(E.Data[4]+'.'+E.Data[1],16);
-      if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex(E.Data[1],16);
-      if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex('default',16);
-      N:=Length(Entries);
-      SetLength(Entries,N+1);
-      J:=N;
-      while (J>0) and (Compare(E,Entries[J-1])<0) do
-      begin
-        Entries[J]:=Entries[J-1];
-        Dec(J);
-      end;
-      Entries[J]:=E;
-    end;
-    Selecting:=False;
-    Hot:=-1;
-    FocusIndex:=-1;
-    RevealIndex:=-1;
-    Arrange;
-  end;
+  Selecting:=False;
+  Hot:=-1;
+  FocusIndex:=-1;
+  RevealIndex:=-1;
+  Arrange;
+end;
+
+procedure TTrayWindow.SyncSelection;
+var I: Integer;
+    S: TPersistentSelectionList;
+    NeedsRepaint: Boolean;
+begin
+  if GlobalDesignHook=nil then Exit;
+  NeedsRepaint:=False;
   S:=TPersistentSelectionList.Create;
   try
     GlobalDesignHook.GetSelection(S);
@@ -1343,6 +1336,24 @@ begin
     S.Free;
   end;
   if NeedsRepaint then Surface.Invalidate;
+end;
+
+
+procedure TTrayWindow.RefreshItems;
+var D: TComponentEditorDesigner;
+begin
+  D:=Designer;
+  if D=nil then
+  begin
+    if (Length(Entries)>0) or (Length(Members)>0) then
+    begin
+      ClearItems;
+      Arrange;
+    end;
+    Exit;
+  end;
+  if MembersChanged(D.LookupRoot) then RebuildEntries(D.LookupRoot);
+  SyncSelection;
 end;
 
 function TTrayWindow.Flow(Span: Integer): TSize;
@@ -1585,6 +1596,7 @@ begin
   Y:=B.Top-Scroll.VertScrollBar.Position+(RowSize-NameEdit.Height) div 2;
   EditingName:=C.Name;
   EditingComponent:=C;
+  C.FreeNotification(Self);
   NameEdit.Text:=EditingName;
   NameEdit.SetBounds(Scroll.Left+Max(0,X),Scroll.Top+Max(0,Y),W,NameEdit.Height);
   NameEdit.Show;
@@ -1602,6 +1614,7 @@ begin
   C:=EditingComponent;
   if C=nil then Exit;
   EditingComponent:=nil;
+  C.RemoveFreeNotification(Self);
   NewName:=Trim(NameEdit.Text);
   NameEdit.Hide;
   D:=Designer;
@@ -1763,58 +1776,51 @@ begin
   Root.Clear;
   FreeAndNil(Editor);
   D:=Designer;
-  if D=nil then
+  Options:=Root;
+  if D<>nil then
   begin
-    Options:=Root;
-    Choices('View',cmdView,Opt.View,['Icons','Small Icons','Details']);
-    Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
-    Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
-    Add(Options,'-',0);
-    Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
-    Add(Options,'Show Icons on Form',cmdIcons).Checked:=Opt.Icons;
-    Exit;
-  end;
-  RefreshItems;
-  C:=Current;
-  Count:=0;
-  for I:=0 to High(Entries) do
-    if Entries[I].Selected then Inc(Count);
-  S:=TPersistentSelectionList.Create;
-  try
-    GlobalDesignHook.GetSelection(S);
-    CanChange:=ItemMenu and (C<>nil) and (Count=S.Count);
-    CanEdit:=CanChange and (Count=1);
-  finally
-    S.Free;
-  end;
+    RefreshItems;
+    C:=Current;
+    Count:=0;
+    for I:=0 to High(Entries) do
+      if Entries[I].Selected then Inc(Count);
+    S:=TPersistentSelectionList.Create;
+    try
+      GlobalDesignHook.GetSelection(S);
+      CanChange:=ItemMenu and (C<>nil) and (Count=S.Count);
+      CanEdit:=CanChange and (Count=1);
+    finally
+      S.Free;
+    end;
 
-  if CanEdit then
-  begin
-    Editor:=ComponentEditors.GetComponentEditor(C,D);
-    if Editor<>nil then
-      for I:=0 to Editor.GetVerbCount-1 do
-      begin
-        M:=Add(Root,Editor.GetVerb(I),cmdVerb+I);
-        Editor.PrepareItem(I,M);
-      end;
-    if Root.Count=0 then Add(Root,'Edit',cmdEdit,ShortCut(VK_RETURN,[]));
-    if (Root.Count=1) and (Editor is TDefaultComponentEditor) then
-      Root.Items[0].Default:=True;
-    Add(Root,'Rename...',cmdRename,ShortCut(VK_F2,[]));
+    if CanEdit then
+    begin
+      Editor:=ComponentEditors.GetComponentEditor(C,D);
+      if Editor<>nil then
+        for I:=0 to Editor.GetVerbCount-1 do
+        begin
+          M:=Add(Root,Editor.GetVerb(I),cmdVerb+I);
+          Editor.PrepareItem(I,M);
+        end;
+      if Root.Count=0 then Add(Root,'Edit',cmdEdit,ShortCut(VK_RETURN,[]));
+      if (Root.Count=1) and (Editor is TDefaultComponentEditor) then
+        Root.Items[0].Default:=True;
+      Add(Root,'Rename...',cmdRename,ShortCut(VK_F2,[]));
+      Add(Root,'-',0);
+    end;
+
+    if CanChange then
+    begin
+      Add(Root,'Cut',cmdCut,ShortCut(VK_X,[ssCtrl]),D.CanCopy);
+      Add(Root,'Copy',cmdCopy,ShortCut(VK_C,[ssCtrl]),D.CanCopy);
+    end;
+    Add(Root,'Paste',cmdPaste,ShortCut(VK_V,[ssCtrl]),D.CanPaste);
+    if CanChange then Add(Root,'Delete',cmdDelete,ShortCut(VK_DELETE,[]));
+    Add(Root,'Select All',cmdAll,ShortCut(VK_A,[ssCtrl]),Length(Entries)>0);
     Add(Root,'-',0);
-  end;
 
-  if CanChange then
-  begin
-    Add(Root,'Cut',cmdCut,ShortCut(VK_X,[ssCtrl]),D.CanCopy);
-    Add(Root,'Copy',cmdCopy,ShortCut(VK_C,[ssCtrl]),D.CanCopy);
+    if CanChange then Options:=Add(Root,'Component Tray',0);
   end;
-  Add(Root,'Paste',cmdPaste,ShortCut(VK_V,[ssCtrl]),D.CanPaste);
-  if CanChange then Add(Root,'Delete',cmdDelete,ShortCut(VK_DELETE,[]));
-  Add(Root,'Select All',cmdAll,ShortCut(VK_A,[ssCtrl]),Length(Entries)>0);
-  Add(Root,'-',0);
-
-  if CanChange then Options:=Add(Root,'Component Tray',0) else Options:=Root;
   Choices('View',cmdView,Opt.View,['Icons','Small Icons','Details']);
   Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);

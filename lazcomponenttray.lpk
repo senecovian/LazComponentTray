@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <CONFIG>
   <Package Version="5">
     <Name Value="LazComponentTray"/>
@@ -13,18 +13,20 @@
     <Description Value="Displays non-visual components in a tray alongside the Lazarus form designer.&#10;&#10;Copyright (c) 2026 Senecovian &lt;senecovian@gmail.com&gt;"/>
     <License Value="LGPL-2.1-or-later with the linking exception in LICENSE"/>
     <Version Minor="1"/>
-    <Files Count="1">
+    <Files Count="2">
       <Item1>
         <Filename Value="componenttrayreg.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="ComponentTrayReg"/>
       </Item1>
+      <Item2><Filename Value="traymodel.pas"/><UnitName Value="TrayModel"/></Item2>
     </Files>
-    <RequiredPkgs Count="4">
+    <RequiredPkgs Count="5">
       <Item1><PackageName Value="IDEIntf"/></Item1>
       <Item2><PackageName Value="BuildIntf"/></Item2>
       <Item3><PackageName Value="LCL"/></Item3>
       <Item4><PackageName Value="LazUtils"/></Item4>
+      <Item5><PackageName Value="DockedFormEditor"/></Item5>
     </RequiredPkgs>
     <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
   </Package>

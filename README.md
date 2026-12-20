@@ -1,14 +1,14 @@
 # LazComponentTray
 
-A dockable Lazarus IDE window for managing non-visual components such as timers, menus, image lists and datasets. Selecting a component in the tray also selects it in the Object Inspector.
+An embedded panel at the bottom of the Lazarus Designer tab for managing non-visual components such as timers, menus, image lists and datasets. Selecting a component in the tray also selects it in the Object Inspector.
 
 ## Installation
 
-1. Open `lazcomponenttray.lpk` in Lazarus trunk.
+1. Use Lazarus trunk with the bundled DockedFormEditor package enabled. Open `lazcomponenttray.lpk`.
 2. Choose **Use > Install** and rebuild the IDE.
 3. Open a form in the designer.
 
-Open or reopen the tray through **View > Component Tray**. Dock it below the form designer or leave it floating. Docking, resizing and window placement are managed by the IDE. AnchorDocking is not required.
+Switching to Code or Anchors hides the tray with the Designer page. **View > Component Tray** toggles the tray globally. Drag its top edge to resize it or double-click the edge to fit the contents. The tray remembers its height and visibility.
 
 ## Usage
 
@@ -22,7 +22,7 @@ Right-click a component to access its editor, rename it or use clipboard command
 - Filter the component palette to non-visual components.
 - Show or hide non-visual component icons on the form.
 
-Closing the tray restores the designer's original icon visibility. Sorting, grouping and resizing the tray do not change component positions on the form.
+Disabling the tray restores the designer's original icon visibility. Sorting, grouping and resizing the tray do not change component positions on the form.
 
 ## Shortcuts
 

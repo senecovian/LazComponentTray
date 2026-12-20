@@ -8,7 +8,7 @@ unit LazComponentTray;
 interface
 
 uses
-  ComponentTrayReg, LazarusPackageIntf;
+  ComponentTrayReg, TrayModel, LazarusPackageIntf;
 
 implementation
 

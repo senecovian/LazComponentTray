@@ -1,4 +1,4 @@
-﻿{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
+{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
 { LGPL-2.1-or-later with the linking exception in LICENSE }
 
 unit ComponentTrayReg;
@@ -15,12 +15,11 @@ uses
   Classes, SysUtils, Types, Math, TypInfo, Forms, Controls, Graphics, ExtCtrls,
   Menus, MenuIntf, StdCtrls, Buttons, LCLType, LMessages, LCLIntf, ActnList,
   ComponentReg, ComponentEditors, FormEditingIntf, PropEdits, IDEImagesIntf,
-  PackageIntf, BaseIDEIntf, LazConfigStorage, IDEWindowIntf, IDECommands,
+  PackageIntf, BaseIDEIntf, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
   LazIDEIntf;
 
 const
   ConfigFile = 'lazcomponenttray.xml';
-  TrayWindowName = 'ComponentTrayWindow';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
   cmdAll=7; cmdIcons=8; cmdFilter=10;
@@ -30,16 +29,10 @@ type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Icons, Filter, OpenedOnce: Boolean;
+    Icons, Filter, Enabled: Boolean;
+    TrayHeight: Integer;
   end;
 
-  TEntry = record
-    Comp: TComponent;
-    Data: array[0..4] of string;
-    Glyph16, Glyph24, Ordinal, GroupSize, LabelWidth: Integer;
-    Selected: Boolean;
-    Box: TRect;
-  end;
 
   TTrayVisibility = class(TIDEComponentsMaster)
   public
@@ -47,17 +40,26 @@ type
     function DrawNonVisualComponents(ALookupRoot: TComponent): Boolean; override;
   end;
 
-  TTrayWindow = class(TForm)
+  TTrayGrip = class(TPanel)
+  public
+    property MouseCapture;
+  end;
+
+  TTrayWindow = class(TPanel)
   private
     Host: TCustomForm;
+    Splitter: TTrayGrip;
+    ResizeOrigin, ResizeHeight: Integer;
+    ResizingTray: Boolean;
     Surface: TPaintBox;
     Scroll: TScrollBox;
     NameEdit: TEdit;
-    EditingName, AnchorName: string;
+    EditingName: string;
+    AnchorComponent: TComponent;
     EditingComponent: TComponent;
     TrayMenu: TPopupMenu;
     Editor: TBaseComponentEditor;
-    Entries: array of TEntry;
+    Entries: TEntries;
     Members: array of record
       Instance: TComponent;
       ComponentName: string;
@@ -68,6 +70,11 @@ type
     OriginalIcons, HasOriginalIcons: Boolean;
     DragOrigin: TPoint;
     Marquee: TRect;
+    procedure SplitterDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+    procedure SplitterUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure FitTray(Sender: TObject);
+    procedure SetTrayHeight(AHeight: Integer);
     procedure MoveMarquee(X,Y: Integer);
     procedure FinishMarquee;
     function Highlighted(Index: Integer): Boolean;
@@ -83,14 +90,11 @@ type
     procedure SurfaceLeave(Sender: TObject);
     procedure FocusChanged(Sender: TObject);
     procedure FormResize(Sender: TObject);
-    procedure FormShow(Sender: TObject);
-    procedure FormHide(Sender: TObject);
-    procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
+    procedure AttachToDesigner(AParent: TWinControl);
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
     function Current: TComponent;
-    function Compare(const A,B: TEntry): Integer;
     function ColumnAt(X: Integer): Integer;
     function TrayShowing: Boolean;
     procedure Sync;
@@ -132,7 +136,10 @@ type
     Pending: TComponent;
     procedure ConnectHook;
     procedure Added(P: TPersistent; Select: Boolean);
-    procedure AfterPlacement(Data: PtrInt);
+    procedure QueueSync;
+    procedure SelectionChanged(const Selection: TPersistentSelectionList);
+    procedure Deleted(P: Pointer);
+    procedure DeferredSync(Data: PtrInt);
     procedure SelectAllOnForm(Sender: TObject);
     procedure ToggleOnForm(Sender: TObject);
     procedure DesignerPopup(Sender: TObject);
@@ -176,27 +183,31 @@ begin
   Result:=TComponentEditorDesigner(D);
 end;
 
-function ActiveDesigner: TComponentEditorDesigner;
-var F: TCustomForm;
-    Root: TComponent;
-    D: TIDesigner;
+// The resizer moves to Anchors too. Only the form page owns a tray.
+function ActiveFormPage: TSourcePageControl;
+var Source: TSourceEditorInterface;
+    C: TWinControl;
 begin
   Result:=nil;
-  if FormEditingHook=nil then Exit;
-  Root:=nil;
-  if GlobalDesignHook<>nil then
-    if GlobalDesignHook.LookupRoot is TComponent then
-      Root:=TComponent(GlobalDesignHook.LookupRoot);
-  if Root<>nil then
-  begin
-    D:=FormEditingHook.GetDesignerByComponent(Root);
-    Result:=ValidDesigner(D);
-  end;
-  if Result<>nil then Exit;
-  if Root<>nil then Exit;
-  F:=LazarusIDE.LastFormActivated;
-  if (F<>nil) and F.Showing and (F.Designer is TComponentEditorDesigner) then
-    Result:=ValidDesigner(F.Designer);
+  if not Opt.Enabled or (SourceEditorManagerIntf=nil) then Exit;
+  Source:=SourceEditorManagerIntf.ActiveEditor;
+  if Source=nil then Exit;
+  C:=Source.EditorControl;
+  while (C<>nil) and not (C is TSourcePageControl) do C:=C.Parent;
+  if (C=nil) or (csDestroying in C.ComponentState) or not C.Showing then Exit;
+  with TSourcePageControl(C) do
+    if FormPageActive and (ActivePage<>nil) and ActivePage.Showing and
+       (DesignForm<>nil) and (DesignForm.Form<>nil) and
+       (Resizer<>nil) and (Resizer.Parent=ActivePage) and
+       ActivePage.IsParentOf(DesignForm.Form) then Result:=TSourcePageControl(C);
+end;
+
+function ActiveDesigner: TComponentEditorDesigner;
+var Page: TSourcePageControl;
+begin
+  Page:=ActiveFormPage;
+  if Page=nil then Exit(nil);
+  Result:=ValidDesigner(Page.DesignForm.Form.Designer);
 end;
 
 function TTrayVisibility.DrawNonVisualComponents(ALookupRoot: TComponent): Boolean;
@@ -221,8 +232,8 @@ begin
   Result:=False;
   if (Host=nil) or (C=nil) then Exit;
   if (C=Host) or Host.IsParentOf(C) then Exit(True);
-  P:=Host.Parent;
-  while (P<>nil) and not P.ClassNameIs('TResizer') do P:=P.Parent;
+  if (Parent=nil) or not (Parent.Parent is TSourcePageControl) then Exit;
+  P:=TSourcePageControl(Parent.Parent).Resizer;
   Result:=(P<>nil) and ((C=P) or P.IsParentOf(C));
 end;
 
@@ -350,7 +361,8 @@ begin
     for I:=0 to 4 do Number('Columns/'+Columns[I],Opt.Col[I],44,1600);
     Flag('ShowIcons',Opt.Icons);
     Flag('FilterPalette',Opt.Filter);
-    Flag('OpenedOnce',Opt.OpenedOnce);
+    Flag('Enabled',Opt.Enabled);
+    Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
   finally
     C.Free;
@@ -361,6 +373,8 @@ constructor TManager.Create(AOwner: TComponent);
 var I: Integer;
 begin
   inherited Create(AOwner);
+  Opt.Enabled:=True;
+  Opt.TrayHeight:=120;
   Opt.Filter:=True;
   for I:=0 to 4 do Opt.Col[I]:=146;
   try Settings(True); except on E: Exception do Application.HandleException(Self); end;
@@ -383,7 +397,11 @@ begin
   if Timer<>nil then Timer.Enabled:=False;
   Application.RemoveAsyncCalls(Self);
   if Hooked and (GlobalDesignHook<>nil) then
+  begin
     GlobalDesignHook.RemoveHandlerPersistentAdded(@Added);
+    GlobalDesignHook.RemoveHandlerSetSelection(@SelectionChanged);
+    GlobalDesignHook.RemoveHandlerPersistentDeleted(@Deleted);
+  end;
   if (Visibility<>nil) and (IDEComponentsMaster=Visibility) then
     IDEComponentsMaster:=Visibility.Previous;
   if OnMenuPopupHandler=@DesignerPopup then
@@ -426,6 +444,8 @@ procedure TManager.ConnectHook;
 begin
   if Hooked or (GlobalDesignHook=nil) then Exit;
   GlobalDesignHook.AddHandlerPersistentAdded(@Added);
+  GlobalDesignHook.AddHandlerSetSelection(@SelectionChanged);
+  GlobalDesignHook.AddHandlerPersistentDeleted(@Deleted);
   Hooked:=True;
 end;
 
@@ -447,21 +467,43 @@ begin
   Pending:=C;
   SinglePlacement:=Select;
   Pending.FreeNotification(Self);
-  if not Queued then
+  QueueSync;
+end;
+
+procedure TManager.SelectionChanged(const Selection: TPersistentSelectionList);
+begin
+  QueueSync;
+end;
+
+procedure TManager.Deleted(P: Pointer);
+begin
+  if TrayWindow<>nil then
+  begin
+    if Pointer(TrayWindow.AnchorComponent)=P then TrayWindow.AnchorComponent:=nil;
+    TrayWindow.Dirty:=True;
+  end;
+  QueueSync;
+end;
+
+procedure TManager.QueueSync;
+begin
+  if not Queued and (Timer<>nil) and not Application.Terminated then
   begin
     Queued:=True;
-    Application.QueueAsyncCall(@AfterPlacement,PtrInt(Timer));
+    Application.QueueAsyncCall(@DeferredSync,PtrInt(Timer));
   end;
 end;
 
-procedure TManager.AfterPlacement(Data: PtrInt);
+procedure TManager.DeferredSync(Data: PtrInt);
 begin
   Queued:=False;
-  if (Pending<>nil) and (Data=PtrInt(Timer)) then Tick(Timer);
+  if Data=PtrInt(Timer) then Tick(Timer);
 end;
 
 procedure TManager.Tick(Sender: TObject);
 var D: TComponentEditorDesigner;
+    P: TWinControl;
+    Page: TSourcePageControl;
 begin
   if (Sender<>Timer) or Busy or Application.Terminated or
      (ActivePopupMenu<>nil) or (FormEditingHook=nil) or
@@ -470,14 +512,16 @@ begin
   ConnectHook;
   Busy:=True;
   try
-    if not Opt.OpenedOnce then
-      if TrayWindow<>nil then
-      begin
-        Opt.OpenedOnce:=True;
-        Settings(False);
-      end
-      else if ActiveDesigner<>nil then ShowTrayWindow(Self);
-    if TrayWindow<>nil then TrayWindow.Sync;
+    Page:=ActiveFormPage;
+    P:=nil;
+    if (Page<>nil) and (ValidDesigner(Page.DesignForm.Form.Designer)<>nil) then
+      P:=Page.ActivePage;
+    if (P<>nil) and (TrayWindow=nil) then TrayWindow:=TTrayWindow.Create(Self);
+    if TrayWindow<>nil then
+    begin
+      TrayWindow.AttachToDesigner(P);
+      TrayWindow.Sync;
+    end;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
       D:=TrayWindow.Designer;
@@ -673,7 +717,7 @@ begin
       end;
     Selecting:=False;
     if S.Count=0 then S.Add(D.LookupRoot)
-    else AnchorName:=Entries[FocusIndex].Data[0];
+    else AnchorComponent:=Entries[FocusIndex].Comp;
     GlobalDesignHook.SetSelection(S);
   finally
     S.Free;
@@ -823,7 +867,7 @@ end;
 procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
 var I: Integer;
 begin
-  if Designer=nil then Exit;
+  if (Designer=nil) or (Designer<>ActiveDesigner) then Exit;
   Selecting:=False;
   ItemMenu:=False;
   if Manager<>nil then
@@ -937,21 +981,86 @@ begin
   if not InLayout and not (csDestroying in ComponentState) then Arrange;
 end;
 
-procedure TTrayWindow.FormShow(Sender: TObject);
+procedure TTrayWindow.AttachToDesigner(AParent: TWinControl);
 begin
-  Sync;
+  if Parent=AParent then
+  begin
+    if Parent=nil then
+    begin
+      if Host<>nil then ReleaseDesigner;
+      Hide;
+    end
+    else if not ResizingTray then SetTrayHeight(Px(Opt.TrayHeight));
+    Exit;
+  end;
+  ReleaseDesigner;
+  Manager.DropPending:=False;
+  Hide;
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
+  Parent:=AParent;
+  if AParent<>nil then
+  begin
+    Align:=alBottom;
+    SetTrayHeight(Px(Opt.TrayHeight));
+    Splitter.Height:=Px(8);
+    Splitter.BringToFront;
+    Show;
+  end;
 end;
 
-procedure TTrayWindow.FormHide(Sender: TObject);
+procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
 begin
-  ReleaseDesigner;
-  Arrange;
+  if Parent=nil then Exit;
+  Height:=EnsureRange(AHeight,Px(36),Max(Px(36),Parent.ClientHeight-Px(80)));
 end;
 
-procedure TTrayWindow.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+procedure TTrayWindow.SplitterDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
 begin
-  ReleaseDesigner;
-  CloseAction:=caHide;
+  if Button<>mbLeft then Exit;
+  ResizeOrigin:=Splitter.ClientToScreen(Point(X,Y)).Y;
+  ResizeHeight:=Height;
+  ResizingTray:=True;
+  Splitter.MouseCapture:=True;
+end;
+
+procedure TTrayWindow.SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+begin
+  if not ResizingTray then Exit;
+  if not (ssLeft in Shift) then
+  begin
+    ResizingTray:=False;
+    Splitter.MouseCapture:=False;
+    Exit;
+  end;
+  SetTrayHeight(ResizeHeight+ResizeOrigin-Splitter.ClientToScreen(Point(X,Y)).Y);
+end;
+
+procedure TTrayWindow.SplitterUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if (Button<>mbLeft) or not ResizingTray then Exit;
+  Opt.TrayHeight:=MulDiv(Height,96,Px(96));
+  Manager.Changed(False);
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
+end;
+
+procedure TTrayWindow.FitTray(Sender: TObject);
+var Extent: TSize;
+    H: Integer;
+begin
+  ResizingTray:=False;
+  Splitter.MouseCapture:=False;
+  RefreshItems;
+  Extent:=Flow(Max(1,Scroll.Width));
+  H:=Extent.cy+Splitter.Height;
+  if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
+  SetTrayHeight(H);
+  Opt.TrayHeight:=MulDiv(Height,96,Px(96));
+  Manager.Changed(False);
+  Layout;
 end;
 
 procedure TTrayWindow.SurfaceLeave(Sender: TObject);
@@ -997,12 +1106,25 @@ end;
 
 constructor TTrayWindow.Create(AOwner: TComponent);
 begin
-  inherited CreateNew(AOwner);
-  Caption:='Component Tray';
+  inherited Create(AOwner);
+  Caption:='';
+  BevelOuter:=bvNone;
+  Visible:=False;
   SetBounds(0,0,420,220);
-  BorderStyle:=bsSizeable;
-  ShowInTaskBar:=stNever;
-  Position:=poDesigned;
+  Splitter:=TTrayGrip.Create(Self);
+  Splitter.Parent:=Self;
+  Splitter.Align:=alTop;
+  Splitter.Height:=Px(8);
+  Splitter.BevelOuter:=bvRaised;
+  Splitter.Color:=clBtnFace;
+  Splitter.ParentColor:=False;
+  Splitter.Cursor:=crSizeNS;
+  Splitter.Hint:='Drag to resize; double-click to fit components';
+  Splitter.ShowHint:=True;
+  Splitter.OnMouseDown:=@SplitterDown;
+  Splitter.OnMouseMove:=@SplitterMove;
+  Splitter.OnMouseUp:=@SplitterUp;
+  Splitter.OnDblClick:=@FitTray;
   DoubleBuffered:=True;
   Hot:=-1;
   FocusIndex:=-1;
@@ -1039,9 +1161,6 @@ begin
   NameEdit.Parent:=Self;
   NameEdit.OnExit:=@NameExit;
   OnResize:=@FormResize;
-  OnShow:=@FormShow;
-  OnHide:=@FormHide;
-  OnClose:=@FormClose;
   HeaderSize:=Px(24);
   Arrange;
   TrayWindow:=Self;
@@ -1098,6 +1217,8 @@ procedure TTrayWindow.ClearItems;
 begin
   SetLength(Entries,0);
   SetLength(Members,0);
+  AnchorComponent:=nil;
+  DragCol:=-1;
   FreeAndNil(Editor);
   Dirty:=False;
   Selecting:=False;
@@ -1118,11 +1239,12 @@ end;
 
 function TTrayWindow.Px(N: Integer): Integer;
 begin
-  Result:=Scale96ToForm(N);
+  Result:=MulDiv(N,Font.PixelsPerInch,96);
 end;
 
 function TTrayWindow.TrayShowing: Boolean;
 var C: TControl;
+    Page: TSourcePageControl;
 begin
   Result:=False;
   if csDestroying in ComponentState then Exit;
@@ -1134,7 +1256,9 @@ begin
        (TCustomForm(C).WindowState=wsMinimized) then Exit;
     C:=C.Parent;
   end;
-  Result:=Showing;
+  if not Showing or (Parent=nil) then Exit;
+  Page:=ActiveFormPage;
+  Result:=(Page<>nil) and (Page.ActivePage=Parent);
 end;
 
 procedure TTrayWindow.Sync;
@@ -1232,15 +1356,6 @@ begin
   end;
 end;
 
-function TTrayWindow.Compare(const A,B: TEntry): Integer;
-begin
-  Result:=0;
-  if Opt.Group>0 then Result:=CompareText(A.Data[Opt.Group],B.Data[Opt.Group]);
-  if (Result=0) and (Opt.Sort>=2) then Result:=CompareText(A.Data[1],B.Data[1]);
-  if (Result=0) and (Opt.Sort in [1,3]) then Result:=CompareText(A.Data[0],B.Data[0]);
-  if Result=0 then Result:=A.Ordinal-B.Ordinal;
-end;
-
 function TTrayWindow.MembersChanged(Root: TComponent): Boolean;
 var I: Integer;
     C: TComponent;
@@ -1256,14 +1371,19 @@ end;
 
 procedure TTrayWindow.RebuildEntries(Root: TComponent);
 var C: TComponent;
-    I,J,N: Integer;
+    I,N: Integer;
+    FocusedItem: TComponent;
     R: TRegisteredComponent;
     P: TIDEPackage;
     E: TEntry;
 begin
+  FocusedItem:=nil;
+  if (FocusIndex>=0) and (FocusIndex<Length(Entries)) then
+    FocusedItem:=Entries[FocusIndex].Comp;
   SetLength(Members,Root.ComponentCount);
   Dirty:=False;
-  SetLength(Entries,0);
+  SetLength(Entries,Root.ComponentCount);
+  N:=0;
   for I:=0 to Root.ComponentCount-1 do
   begin
     C:=Root.Components[I];
@@ -1293,19 +1413,15 @@ begin
     E.Glyph16:=IDEImages.GetImageIndex(E.Data[4]+'.'+E.Data[1],16);
     if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex(E.Data[1],16);
     if E.Glyph16<0 then E.Glyph16:=IDEImages.GetImageIndex('default',16);
-    N:=Length(Entries);
-    SetLength(Entries,N+1);
-    J:=N;
-    while (J>0) and (Compare(E,Entries[J-1])<0) do
-    begin
-      Entries[J]:=Entries[J-1];
-      Dec(J);
-    end;
-    Entries[J]:=E;
+    Entries[N]:=E;
+    Inc(N);
   end;
+  SetLength(Entries,N);
+  SortEntries(Entries,Opt.Group,Opt.Sort);
   Selecting:=False;
   Hot:=-1;
-  FocusIndex:=-1;
+  FocusIndex:=IndexOfComponent(Entries,FocusedItem);
+  if IndexOfComponent(Entries,AnchorComponent)<0 then AnchorComponent:=nil;
   RevealIndex:=-1;
   Arrange;
 end;
@@ -1327,7 +1443,7 @@ begin
         if Entries[I].Selected and (S.Count=1) then
         begin
           FocusIndex:=I;
-          AnchorName:=Entries[I].Data[0];
+          AnchorComponent:=Entries[I].Comp;
           RevealIndex:=I;
         end;
         NeedsRepaint:=True;
@@ -1442,36 +1558,19 @@ begin
 end;
 
 procedure TTrayWindow.Navigate(Key: Word; Shift: TShiftState);
-var I,J,D,Best,Target: Integer;
-    B,R: TRect;
+var I,Target: Integer;
 begin
   RefreshItems;
   if Length(Entries)=0 then Exit;
   I:=FocusIndex;
   Target:=I;
-  if (I<0) or (I>High(Entries)) then Target:=0
+  if (I<0) or (I>High(Entries)) then Target:=IfThen(Key=VK_END,High(Entries),0)
   else case Key of
     VK_HOME: Target:=0;
     VK_END: Target:=High(Entries);
     VK_LEFT: Target:=Max(0,I-1);
     VK_RIGHT: Target:=Min(High(Entries),I+1);
-    VK_UP,VK_DOWN:
-      begin
-        Best:=MaxInt;
-        B:=Entries[I].Box;
-        for J:=0 to High(Entries) do
-        begin
-          R:=Entries[J].Box;
-          if ((Key=VK_UP) and (R.Top>=B.Top)) or
-             ((Key=VK_DOWN) and (R.Top<=B.Top)) then Continue;
-          D:=Abs(R.Top-B.Top)*(Surface.Width+1)+Abs(R.Left-B.Left);
-          if D<Best then
-          begin
-            Best:=D;
-            Target:=J;
-          end;
-        end;
-      end;
+    VK_UP,VK_DOWN: Target:=NextRow(Entries,I,Key=VK_DOWN);
   end;
   SelectItem(Target,Shift);
   Reveal(Target);
@@ -1511,9 +1610,9 @@ begin
       if ssShift in Shift then
       begin
         for I:=0 to High(Entries) do
-          if Entries[I].Data[0]=AnchorName then A:=I;
+          if Entries[I].Comp=AnchorComponent then A:=I;
       end
-      else AnchorName:=Entries[Index].Data[0];
+      else AnchorComponent:=Entries[Index].Comp;
       for I:=Min(A,Index) to Max(A,Index) do
         if S.IndexOf(Entries[I].Comp)<0 then S.Add(Entries[I].Comp)
         else if not (ssShift in Shift) then S.Remove(Entries[I].Comp);
@@ -1541,7 +1640,7 @@ begin
     begin
       if Manager.SinglePlacement or not Entries[I].Selected then SelectItem(I,[]);
       FocusIndex:=I;
-      AnchorName:=C.Name;
+      AnchorComponent:=C;
       Scroll.HorzScrollBar.Position:=0;
       Reveal(I);
       if Scroll.CanFocus then Scroll.SetFocus;
@@ -1558,7 +1657,7 @@ var R: TRegisteredComponent;
 begin
   D:=Designer;
   R:=IDEComponentPalette.Selected;
-  if (D=nil) or not Eligible(R) or not R.CanBeCreatedInDesigner then Exit;
+  if (D=nil) or (D<>ActiveDesigner) or not Eligible(R) or not R.CanBeCreatedInDesigner then Exit;
   K:=R.GetCreationClass;
   if (K=nil) or K.InheritsFrom(TControl) then Exit;
   if Manager<>nil then
@@ -1618,7 +1717,7 @@ begin
   NewName:=Trim(NameEdit.Text);
   NameEdit.Hide;
   D:=Designer;
-  if not Commit or (D=nil) or (NewName=EditingName) or
+  if not Commit or (D=nil) or (D<>ActiveDesigner) or (NewName=EditingName) or
      (D.LookupRoot.FindComponent(EditingName)<>C) then Exit;
   Prop:=TComponentNamePropertyEditor.Create(D.PropertyEditorHook,1);
   try
@@ -1640,6 +1739,7 @@ var C: TComponent;
     Rebuild: Boolean;
 begin
   D:=Designer;
+  if (D<>nil) and (D<>ActiveDesigner) then Exit;
   if (D=nil) and (ID<cmdIcons) then Exit;
   if (D=nil) and (ID>=cmdVerb) then Exit;
   RefreshItems;
@@ -1831,26 +1931,10 @@ end;
 
 procedure ShowTrayWindow(Sender: TObject);
 begin
-  IDEWindowCreators.ShowForm(TrayWindowName,True);
-  if TrayWindow<>nil then
-  begin
-    TrayWindow.Sync;
-    if not Opt.OpenedOnce then
-    begin
-      Opt.OpenedOnce:=True;
-      if Manager<>nil then Manager.Settings(False);
-    end;
-  end;
-end;
-
-procedure CreateTrayWindow(Sender: TObject; aFormName: string;
-  var AForm: TCustomForm; DoDisableAutoSizing: Boolean);
-begin
-  if not SameText(aFormName,TrayWindowName) then Exit;
-  IDEWindowCreators.CreateForm(TrayWindow,TTrayWindow,DoDisableAutoSizing,
-    LazarusIDE.OwningComponent);
-  TrayWindow.Name:=aFormName;
-  AForm:=TrayWindow;
+  if Manager=nil then Exit;
+  Opt.Enabled:=not Opt.Enabled;
+  Manager.Changed(False);
+  Manager.Tick(Manager.Timer);
 end;
 
 procedure Register;
@@ -1865,8 +1949,7 @@ begin
     CleanIDEShortCut,CleanIDEShortCut,nil,@ShowTrayWindow);
   RegisterIDEMenuCommand(itmViewMainWindows,'ViewComponentTray','Component Tray',
     nil,nil,Cmd,'menu_view_components');
-  IDEWindowCreators.Add(TrayWindowName,@CreateTrayWindow,nil,
-    '25%','70%','+65%','+20%','SourceNotebook',alBottom);
+
 end;
 
 finalization

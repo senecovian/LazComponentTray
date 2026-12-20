@@ -2,6 +2,8 @@
 
 An embedded panel at the bottom of the Lazarus Designer tab for managing non-visual components such as timers, menus, image lists and datasets. Selecting a component in the tray also selects it in the Object Inspector.
 
+![Screenshot](docs/screenshot.png)
+
 ## Installation
 
 1. Use Lazarus trunk with the bundled DockedFormEditor package enabled. Open `lazcomponenttray.lpk`.

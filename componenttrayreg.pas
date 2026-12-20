@@ -47,17 +47,9 @@ type
     function DrawNonVisualComponents(ALookupRoot: TComponent): Boolean; override;
   end;
 
-  TTrayWindow = class(TPanel)
+  TTrayWindow = class(TForm)
   private
     Host: TCustomForm;
-    Splitter: TPanel;
-    ResizeOrigin, ResizeHeight: Integer;
-    ResizingTray: Boolean;
-    procedure SplitterDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
-    procedure SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
-    procedure SplitterUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
-    procedure FitTray(Sender: TObject);
-    procedure SetTrayHeight(AHeight: Integer);
     Surface: TPaintBox;
     Scroll: TScrollBox;
     NameEdit: TEdit;
@@ -93,7 +85,7 @@ type
     procedure FormResize(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure FormHide(Sender: TObject);
-    procedure AttachToDesigner(AParent: TWinControl);
+    procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
@@ -135,6 +127,7 @@ type
     PreviousPopup: TNotifyEvent;
     Timer: TTimer;
     Filtered, WantFilter, Busy, FromPalette, DropPending: Boolean;
+    AutoHidden: Boolean;
     FilterHost: TTrayWindow;
     Hooked, Queued, SinglePlacement: Boolean;
     Pending: TComponent;
@@ -470,7 +463,6 @@ end;
 
 procedure TManager.Tick(Sender: TObject);
 var D: TComponentEditorDesigner;
-    P: TWinControl;
 begin
   if (Sender<>Timer) or Busy or Application.Terminated or
      (ActivePopupMenu<>nil) or (FormEditingHook=nil) or
@@ -480,20 +472,27 @@ begin
   Busy:=True;
   try
     D:=ActiveDesigner;
-    P:=nil;
-    if (D<>nil) and (D.Form<>nil) and D.Form.Showing then
+    if (D=nil) or (D.Form=nil) or not D.Form.Showing then
     begin
-      P:=D.Form.Parent;
-      while (P<>nil) and not P.ClassNameIs('TResizer') do P:=P.Parent;
-      if P<>nil then P:=P.Parent;
-      if (P<>nil) and ((csDesigning in P.ComponentState) or not P.Showing) then P:=nil;
-    end;
-    if (P<>nil) and (TrayWindow=nil) then TrayWindow:=TTrayWindow.Create(Self);
-    if TrayWindow<>nil then
+      if (TrayWindow<>nil) and TrayWindow.TrayShowing then
+      begin
+        AutoHidden:=True;
+        TrayWindow.Hide;
+      end;
+    end
+    else if AutoHidden then
     begin
-      TrayWindow.AttachToDesigner(P);
-      TrayWindow.Sync;
+      AutoHidden:=False;
+      ShowTrayWindow(Self);
     end;
+    if not Opt.OpenedOnce then
+      if TrayWindow<>nil then
+      begin
+        Opt.OpenedOnce:=True;
+        Settings(False);
+      end
+      else if (D<>nil) and (D.Form<>nil) and D.Form.Showing then ShowTrayWindow(Self);
+    if TrayWindow<>nil then TrayWindow.Sync;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
       D:=TrayWindow.Designer;
@@ -964,71 +963,11 @@ begin
   Arrange;
 end;
 
-procedure TTrayWindow.AttachToDesigner(AParent: TWinControl);
+procedure TTrayWindow.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
-  if Parent=AParent then Exit;
+  if Manager<>nil then Manager.AutoHidden:=False;
   ReleaseDesigner;
-  Hide;
-  ResizingTray:=False;
-  Splitter.MouseCapture:=False;
-  Parent:=AParent;
-  if AParent<>nil then
-  begin
-    Align:=alBottom;
-    Splitter.Height:=Px(8);
-    Splitter.BringToFront;
-    Show;
-  end;
-end;
-
-procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
-begin
-  if Parent=nil then Exit;
-  Height:=EnsureRange(AHeight,Px(36),Max(Px(36),Parent.ClientHeight-Px(80)));
-end;
-
-procedure TTrayWindow.SplitterDown(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X,Y: Integer);
-begin
-  if Button<>mbLeft then Exit;
-  ResizeOrigin:=Splitter.ClientToScreen(Point(X,Y)).Y;
-  ResizeHeight:=Height;
-  ResizingTray:=True;
-  Splitter.MouseCapture:=True;
-end;
-
-procedure TTrayWindow.SplitterMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
-begin
-  if not ResizingTray then Exit;
-  if not (ssLeft in Shift) then
-  begin
-    ResizingTray:=False;
-    Splitter.MouseCapture:=False;
-    Exit;
-  end;
-  SetTrayHeight(ResizeHeight+ResizeOrigin-Splitter.ClientToScreen(Point(X,Y)).Y);
-end;
-
-procedure TTrayWindow.SplitterUp(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X,Y: Integer);
-begin
-  if Button<>mbLeft then Exit;
-  ResizingTray:=False;
-  Splitter.MouseCapture:=False;
-end;
-
-procedure TTrayWindow.FitTray(Sender: TObject);
-var Extent: TSize;
-    H: Integer;
-begin
-  ResizingTray:=False;
-  Splitter.MouseCapture:=False;
-  RefreshItems;
-  Extent:=Flow(Max(1,Scroll.Width));
-  H:=Extent.cy+Splitter.Height;
-  if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
-  SetTrayHeight(H);
-  Layout;
+  CloseAction:=caHide;
 end;
 
 procedure TTrayWindow.SurfaceLeave(Sender: TObject);
@@ -1074,25 +1013,12 @@ end;
 
 constructor TTrayWindow.Create(AOwner: TComponent);
 begin
-  inherited Create(AOwner);
-  Caption:='';
-  BevelOuter:=bvNone;
-  Visible:=False;
+  inherited CreateNew(AOwner);
+  Caption:='Component Tray';
   SetBounds(0,0,420,220);
-  Splitter:=TPanel.Create(Self);
-  Splitter.Parent:=Self;
-  Splitter.Align:=alTop;
-  Splitter.Height:=Px(8);
-  Splitter.BevelOuter:=bvRaised;
-  Splitter.Color:=clBtnFace;
-  Splitter.ParentColor:=False;
-  Splitter.Cursor:=crSizeNS;
-  Splitter.Hint:='Drag to resize; double-click to fit components';
-  Splitter.ShowHint:=True;
-  Splitter.OnMouseDown:=@SplitterDown;
-  Splitter.OnMouseMove:=@SplitterMove;
-  Splitter.OnMouseUp:=@SplitterUp;
-  Splitter.OnDblClick:=@FitTray;
+  BorderStyle:=bsSizeable;
+  ShowInTaskBar:=stNever;
+  Position:=poDesigned;
   DoubleBuffered:=True;
   Hot:=-1;
   FocusIndex:=-1;
@@ -1129,6 +1055,9 @@ begin
   NameEdit.Parent:=Self;
   NameEdit.OnExit:=@NameExit;
   OnResize:=@FormResize;
+  OnShow:=@FormShow;
+  OnHide:=@FormHide;
+  OnClose:=@FormClose;
   HeaderSize:=Px(24);
   Arrange;
   TrayWindow:=Self;
@@ -1205,7 +1134,7 @@ end;
 
 function TTrayWindow.Px(N: Integer): Integer;
 begin
-  Result:=MulDiv(N,Font.PixelsPerInch,96);
+  Result:=Scale96ToForm(N);
 end;
 
 function TTrayWindow.TrayShowing: Boolean;
@@ -1917,8 +1846,16 @@ begin
 end;
 
 procedure ShowTrayWindow(Sender: TObject);
+var D: TComponentEditorDesigner;
 begin
-  if Manager<>nil then Manager.Tick(Manager.Timer);
+  D:=ActiveDesigner;
+  if (D=nil) or (D.Form=nil) or not D.Form.Showing then
+  begin
+    if Manager<>nil then Manager.AutoHidden:=True;
+    Exit;
+  end;
+  if Manager<>nil then Manager.AutoHidden:=False;
+  IDEWindowCreators.ShowForm(TrayWindowName,True);
   if TrayWindow<>nil then
   begin
     TrayWindow.Sync;
@@ -1928,6 +1865,16 @@ begin
       if Manager<>nil then Manager.Settings(False);
     end;
   end;
+end;
+
+procedure CreateTrayWindow(Sender: TObject; aFormName: string;
+  var AForm: TCustomForm; DoDisableAutoSizing: Boolean);
+begin
+  if not SameText(aFormName,TrayWindowName) then Exit;
+  IDEWindowCreators.CreateForm(TrayWindow,TTrayWindow,DoDisableAutoSizing,
+    LazarusIDE.OwningComponent);
+  TrayWindow.Name:=aFormName;
+  AForm:=TrayWindow;
 end;
 
 procedure Register;
@@ -1942,7 +1889,8 @@ begin
     CleanIDEShortCut,CleanIDEShortCut,nil,@ShowTrayWindow);
   RegisterIDEMenuCommand(itmViewMainWindows,'ViewComponentTray','Component Tray',
     nil,nil,Cmd,'menu_view_components');
-
+  IDEWindowCreators.Add(TrayWindowName,@CreateTrayWindow,nil,
+    '25%','70%','+65%','+20%','SourceNotebook',alBottom);
 end;
 
 finalization

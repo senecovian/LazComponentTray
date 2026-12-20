@@ -58,7 +58,7 @@ type
     NameEdit: TEdit;
     EditingName, AnchorName, CollapseIcon: string;
     EditingComponent: TComponent;
-    Menu: TPopupMenu;
+    TrayMenu: TPopupMenu;
     Editor: TBaseComponentEditor;
     Entries: array of TEntry;
     Members: array of record
@@ -105,9 +105,9 @@ type
     procedure Layout;
     procedure Arrange;
     procedure DrawSurface(Sender: TObject);
-    procedure MouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
-    procedure MouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
-    procedure MouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure TrayMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+    procedure TrayMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure DoubleClick(Sender: TObject);
     procedure SelectItem(Index: Integer; Shift: TShiftState);
     function Collapsed: Boolean;
@@ -191,7 +191,9 @@ begin
     Result:=ValidDesigner(F.Designer);
   if Result<>nil then Exit;
   Root:=nil;
-  if GlobalDesignHook<>nil then Root:=GlobalDesignHook.LookupRoot;
+  if GlobalDesignHook<>nil then
+    if GlobalDesignHook.LookupRoot is TComponent then
+      Root:=TComponent(GlobalDesignHook.LookupRoot);
   if Root<>nil then
   begin
     D:=FormEditingHook.GetDesignerByComponent(Root);
@@ -685,11 +687,21 @@ begin
   if IntersectRect(Overlap,Entries[Index].Box,Marquee) then Result:=not Result;
 end;
 
+procedure LabelIn(C: TCanvas; R: TRect; const S: string; Center: Boolean=False);
+var Flags: Cardinal;
+begin
+  Flags:=DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX;
+  if Center then Flags:=Flags or DT_CENTER;
+  C.Brush.Style:=bsClear;
+  DrawText(C.Handle,PChar(S),Length(S),R,Flags);
+  C.Brush.Style:=bsSolid;
+end;
+
 procedure TTrayWindow.DrawSurface(Sender: TObject);
 var C: TCanvas;
     I,J,X,Y,N: Integer;
     R,B,Clip: TRect;
-    Active: Boolean;
+    TrayFocused: Boolean;
 begin
   C:=TPaintBox(Sender).Canvas;
   C.Font.Assign(Font);
@@ -697,7 +709,7 @@ begin
   C.Brush.Color:=clWindow;
   Clip:=C.ClipRect;
   C.FillRect(Clip);
-  Active:=Scroll.Focused or Focused;
+  TrayFocused:=Scroll.Focused or Focused;
   if Opt.View=2 then
   begin
     X:=0;
@@ -731,7 +743,7 @@ begin
     C.Font.Color:=clWindowText;
     if Highlighted(I) then
     begin
-      if Active then
+      if TrayFocused then
       begin
         C.Brush.Color:=clHighlight;
         C.Font.Color:=clHighlightText;
@@ -742,7 +754,7 @@ begin
         C.Font.Color:=clBtnText;
       end;
       C.FillRect(B);
-      if not Active then
+      if not TrayFocused then
       begin
         C.Pen.Color:=clHighlight;
         C.Brush.Style:=bsClear;
@@ -795,7 +807,7 @@ begin
   end;
 end;
 
-procedure TTrayWindow.MouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
 var I: Integer;
 begin
   if Designer=nil then Exit;
@@ -852,7 +864,7 @@ begin
   if Button=mbLeft then SelectItem(-1,[]);
 end;
 
-procedure TTrayWindow.MouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+procedure TTrayWindow.TrayMouseMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
 var Delta,N: Integer;
 begin
   if Selecting then
@@ -888,7 +900,7 @@ begin
   Arrange;
 end;
 
-procedure TTrayWindow.MouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+procedure TTrayWindow.TrayMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
 begin
   if Button<>mbLeft then Exit;
   if Selecting and (Sender=Surface) then
@@ -983,8 +995,8 @@ begin
   RevealIndex:=-1;
   DragCol:=-1;
   Dirty:=True;
-  Menu:=TPopupMenu.Create(Self);
-  Menu.OnPopup:=@BuildMenu;
+  TrayMenu:=TPopupMenu.Create(Self);
+  TrayMenu.OnPopup:=@BuildMenu;
   Header:=TPanel.Create(Self);
   Header.Parent:=Self;
   Header.BevelOuter:=bvNone;
@@ -992,8 +1004,8 @@ begin
   Header.Caption:='';
   Header.ShowHint:=True;
   Header.Hint:='Components';
-  Header.PopupMenu:=Menu;
-  Header.OnMouseDown:=@MouseDown;
+  Header.PopupMenu:=TrayMenu;
+  Header.OnMouseDown:=@TrayMouseDown;
   CollapseButton:=TSpeedButton.Create(Self);
   CollapseButton.Parent:=Header;
   CollapseButton.Align:=alLeft;
@@ -1023,8 +1035,8 @@ begin
   HeaderTitle.Alignment:=taLeftJustify;
   HeaderTitle.Layout:=tlCenter;
   HeaderTitle.Transparent:=True;
-  HeaderTitle.OnMouseDown:=@MouseDown;
-  HeaderTitle.PopupMenu:=Menu;
+  HeaderTitle.OnMouseDown:=@TrayMouseDown;
+  HeaderTitle.PopupMenu:=TrayMenu;
   Scroll:=TScrollBox.Create(Self);
   Scroll.Parent:=Self;
   Scroll.DoubleBuffered:=True;
@@ -1033,20 +1045,20 @@ begin
   Scroll.BorderStyle:=bsNone;
   Scroll.TabStop:=True;
   Scroll.Color:=clWindow;
-  Scroll.PopupMenu:=Menu;
+  Scroll.PopupMenu:=TrayMenu;
   Scroll.OnEnter:=@FocusChanged;
   Scroll.OnExit:=@FocusChanged;
-  Scroll.OnMouseDown:=@MouseDown;
+  Scroll.OnMouseDown:=@TrayMouseDown;
   Surface:=TPaintBox.Create(Self);
   Surface.Parent:=Scroll;
-  Surface.OnMouseDown:=@MouseDown;
-  Surface.OnMouseUp:=@MouseUp;
-  Surface.OnMouseMove:=@MouseMove;
+  Surface.OnMouseDown:=@TrayMouseDown;
+  Surface.OnMouseUp:=@TrayMouseUp;
+  Surface.OnMouseMove:=@TrayMouseMove;
   Surface.OnDblClick:=@DoubleClick;
   Surface.OnPaint:=@DrawSurface;
   Surface.OnMouseLeave:=@SurfaceLeave;
   Surface.ShowHint:=True;
-  Surface.PopupMenu:=Menu;
+  Surface.PopupMenu:=TrayMenu;
   NameEdit:=TEdit.Create(Self);
   NameEdit.Visible:=False;
   NameEdit.Parent:=Self;
@@ -1075,7 +1087,7 @@ begin
   end;
   if CollapseButton<>nil then CollapseButton.OnClick:=nil;
   if EyeButton<>nil then EyeButton.OnClick:=nil;
-  if Menu<>nil then Menu.OnPopup:=nil;
+  if TrayMenu<>nil then TrayMenu.OnPopup:=nil;
   Editor.Free;
   if TrayWindow=Self then TrayWindow:=nil;
   inherited Destroy;
@@ -1286,7 +1298,7 @@ var Root,C: TComponent;
     R: TRegisteredComponent;
     P: TIDEPackage;
     E: TEntry;
-    Repaint: Boolean;
+    NeedsRepaint: Boolean;
     D: TComponentEditorDesigner;
 begin
   D:=Designer;
@@ -1301,18 +1313,18 @@ begin
     Exit;
   end;
   Root:=D.LookupRoot;
-  Repaint:=Dirty or (Root.ComponentCount<>Length(Members));
-  if not Repaint then
+  NeedsRepaint:=Dirty or (Root.ComponentCount<>Length(Members));
+  if not NeedsRepaint then
     for I:=0 to High(Members) do
     begin
       C:=Root.Components[I];
       if (Members[I].Instance<>C) or (Members[I].ComponentName<>C.Name) then
       begin
-        Repaint:=True;
+        NeedsRepaint:=True;
         Break;
       end;
     end;
-  if Repaint then
+  if NeedsRepaint then
   begin
     SetLength(Members,Root.ComponentCount);
     Dirty:=False;
@@ -1374,12 +1386,12 @@ begin
           AnchorName:=Entries[I].Data[0];
           RevealIndex:=I;
         end;
-        Repaint:=True;
+        NeedsRepaint:=True;
       end;
   finally
     S.Free;
   end;
-  if Repaint then Surface.Invalidate;
+  if NeedsRepaint then Surface.Invalidate;
 end;
 
 function TTrayWindow.Flow(Span: Integer): TSize;
@@ -1503,28 +1515,18 @@ begin
   Reveal(Target);
 end;
 
-procedure LabelIn(C: TCanvas; R: TRect; const S: string; Center: Boolean=False);
-var Flags: Cardinal;
-begin
-  Flags:=DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX;
-  if Center then Flags:=Flags or DT_CENTER;
-  C.Brush.Style:=bsClear;
-  DrawText(C.Handle,PChar(S),Length(S),R,Flags);
-  C.Brush.Style:=bsSolid;
-end;
-
 procedure TTrayWindow.UpdateHeader;
-var S,Icon: string;
+var S,ImageName: string;
     Closed: Boolean;
 begin
   if (Header=nil) or (CollapseButton=nil) or (EyeButton=nil) or (HeaderTitle=nil) then Exit;
   if HeaderSize<=0 then Exit;
   Closed:=Collapsed or (Length(Entries)=0);
-  if Closed then Icon:='arrow_down' else Icon:='arrow_up';
-  if CollapseIcon<>Icon then
+  if Closed then ImageName:='arrow_down' else ImageName:='arrow_up';
+  if CollapseIcon<>ImageName then
   begin
-    CollapseIcon:=Icon;
-    IDEImages.AssignImage(CollapseButton,Icon,16);
+    CollapseIcon:=ImageName;
+    IDEImages.AssignImage(CollapseButton,ImageName,16);
   end;
   if not EyeIconSet then
   begin
@@ -1827,7 +1829,7 @@ begin
     P:=Surface.ClientToScreen(Point(Entries[I].Box.Left+Px(8),Entries[I].Box.Bottom));
   end
   else P:=Header.ClientToScreen(Point(Px(8),Header.Height));
-  Menu.PopUp(P.X,P.Y);
+  TrayMenu.PopUp(P.X,P.Y);
 end;
 
 procedure TTrayWindow.BuildMenu(Sender: TObject);
@@ -1840,7 +1842,7 @@ var Root,Options,M: TMenuItem;
   function Add(ParentItem: TMenuItem; const Caption: string; ID: Integer;
     Key: TShortCut=0; Enabled: Boolean=True): TMenuItem;
   begin
-    Result:=TMenuItem.Create(Menu);
+    Result:=TMenuItem.Create(TrayMenu);
     Result.Caption:=Caption;
     Result.Tag:=ID;
     Result.ShortCut:=Key;

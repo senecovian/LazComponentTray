@@ -127,7 +127,6 @@ type
     PreviousPopup: TNotifyEvent;
     Timer: TTimer;
     Filtered, WantFilter, Busy, FromPalette, DropPending: Boolean;
-    AutoHidden: Boolean;
     FilterHost: TTrayWindow;
     Hooked, Queued, SinglePlacement: Boolean;
     Pending: TComponent;
@@ -471,27 +470,13 @@ begin
   ConnectHook;
   Busy:=True;
   try
-    D:=ActiveDesigner;
-    if (D=nil) or (D.Form=nil) or not D.Form.Showing then
-    begin
-      if (TrayWindow<>nil) and TrayWindow.TrayShowing then
-      begin
-        AutoHidden:=True;
-        TrayWindow.Hide;
-      end;
-    end
-    else if AutoHidden then
-    begin
-      AutoHidden:=False;
-      ShowTrayWindow(Self);
-    end;
     if not Opt.OpenedOnce then
       if TrayWindow<>nil then
       begin
         Opt.OpenedOnce:=True;
         Settings(False);
       end
-      else if (D<>nil) and (D.Form<>nil) and D.Form.Showing then ShowTrayWindow(Self);
+      else if ActiveDesigner<>nil then ShowTrayWindow(Self);
     if TrayWindow<>nil then TrayWindow.Sync;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
     begin
@@ -965,7 +950,6 @@ end;
 
 procedure TTrayWindow.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
-  if Manager<>nil then Manager.AutoHidden:=False;
   ReleaseDesigner;
   CloseAction:=caHide;
 end;
@@ -1846,15 +1830,7 @@ begin
 end;
 
 procedure ShowTrayWindow(Sender: TObject);
-var D: TComponentEditorDesigner;
 begin
-  D:=ActiveDesigner;
-  if (D=nil) or (D.Form=nil) or not D.Form.Showing then
-  begin
-    if Manager<>nil then Manager.AutoHidden:=True;
-    Exit;
-  end;
-  if Manager<>nil then Manager.AutoHidden:=False;
   IDEWindowCreators.ShowForm(TrayWindowName,True);
   if TrayWindow<>nil then
   begin

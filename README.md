@@ -12,13 +12,13 @@ With DockedFormEditor, the tray sits inside the designer tab. For floating forms
 
 ## Usage
 
-Drag a non-visual component from the palette onto the tray. On an empty form, drop it on the header.
+Drag a non-visual component from the palette onto the tray. On an empty form, drop it on the header. Placing a component expands the tray and selects the new component.
 
 When icons are hidden, drag a selection rectangle on the form to select controls, or drag across the tray to select components. Tab and Shift+Tab move between controls on the form.
 
 Right-click a component for its editor and clipboard commands. Right-click the background for view, sorting, grouping and docking options.
 
-The horizontal tray fits up to three rows before scrolling. Drag the divider to set a fixed height or double-click it to restore automatic sizing. Side trays remember their width separately. Double-click the header to collapse or expand the tray.
+The horizontal tray fits up to three rows before scrolling. Drag the divider to set a fixed height or double-click it to restore automatic sizing. Side trays remember their width separately. Use the header buttons to collapse or expand the tray and to show or hide icons on the form.
 
 | Action | Shortcut |
 | --- | --- |

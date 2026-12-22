@@ -798,6 +798,7 @@ begin
       C.Font.Style:=[];
     end;
     C.Font.Color:=clWindowText;
+    C.Pen.Color:=clBtnShadow;
     if Highlighted(I) then
     begin
       if TrayFocused then
@@ -810,21 +811,15 @@ begin
         C.Brush.Color:=clBtnFace;
         C.Font.Color:=clBtnText;
       end;
-      C.FillRect(B);
-      if not TrayFocused then
-      begin
-        C.Pen.Color:=clHighlight;
-        C.Brush.Style:=bsClear;
-        C.Rectangle(B);
-        C.Brush.Style:=bsSolid;
-      end;
+      if not TrayFocused then C.Pen.Color:=clHighlight;
     end
     else if Hot=I then
     begin
       C.Brush.Color:=clBtnFace;
       C.Font.Color:=clBtnText;
-      C.FillRect(B);
-    end;
+    end
+    else C.Brush.Color:=clWindow;
+    C.Rectangle(B);
     X:=B.Left+Px(7);
     Y:=B.Top+(RowSize-N) div 2;
     if Opt.View=0 then

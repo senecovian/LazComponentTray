@@ -12,7 +12,7 @@ uses
   Classes, SysUtils, Types, Math, TypInfo, Forms, Controls, Graphics, ExtCtrls,
   Menus, MenuIntf, StdCtrls, Buttons, LCLType, LMessages, LCLIntf, ActnList,
   ComponentReg, ComponentEditors, FormEditingIntf, PropEdits, IDEImagesIntf,
-  PackageIntf, BaseIDEIntf, EditBtn, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
+  PackageIntf, BaseIDEIntf, EditBtn, ObjectInspector, IDEWindowIntf, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
   LazIDEIntf;
 
 const
@@ -59,7 +59,6 @@ type
     procedure StoreSelection; override;
     procedure RestoreSelection; override;
     property OnChange;
-    property OnKeyDown;
   end;
 
   TTrayWindow = class(TPanel)
@@ -103,14 +102,12 @@ type
     procedure SetTrayHeight(AHeight: Integer);
     procedure LayoutSearch;
     procedure SearchChanged(Sender: TObject);
-    procedure SearchKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     function SearchSpace: Integer;
     procedure GripDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
     procedure GripUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure GripDoubleClick(Sender: TObject);
     procedure PaneMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
-    procedure FocusSearch;
     procedure DeselectHidden;
     function CanReorder: Boolean;
     procedure DragTo(X,Y: Integer);
@@ -204,6 +201,29 @@ var
   Opt: TOptions;
 
 procedure ShowTrayWindow(Sender: TObject); forward;
+
+function FindObjectInspector: TObjectInspectorDlg;
+var I: Integer;
+begin
+  for I:=0 to Screen.CustomFormCount-1 do
+    if Screen.CustomForms[I] is TObjectInspectorDlg then
+      Exit(TObjectInspectorDlg(Screen.CustomForms[I]));
+  Result:=nil;
+  if IDEWindowCreators<>nil then
+    Result:=IDEWindowCreators.GetForm(DefaultObjectInspectorName,True) as TObjectInspectorDlg;
+end;
+
+procedure SetDesignerSelection(S: TPersistentSelectionList);
+var OI: TObjectInspectorDlg;
+begin
+  OI:=FindObjectInspector;
+  if (OI<>nil) and Assigned(OI.OnSelectPersistentsInOI) then
+  begin
+    OI.Selection:=S;
+    OI.OnSelectPersistentsInOI(OI);
+  end
+  else GlobalDesignHook.SetSelection(S);
+end;
 
 procedure TTraySearch.SortAndFilter;
 begin
@@ -339,7 +359,7 @@ begin
       if not (S[I] is TControl) then S.Delete(I);
     if N=S.Count then Exit;
     if S.Count=0 then S.Add(D.LookupRoot);
-    GlobalDesignHook.SetSelection(S);
+    SetDesignerSelection(S);
   finally
     S.Free;
   end;
@@ -388,7 +408,7 @@ begin
       if Step<>0 then Break;
     end;
     if S.Count=0 then S.Add(Root);
-    GlobalDesignHook.SetSelection(S);
+    SetDesignerSelection(S);
   finally
     S.Free;
   end;
@@ -465,6 +485,7 @@ begin
   Opt.Enabled:=True;
   Opt.TrayHeight:=120;
   Opt.Filter:=True;
+  Opt.SearchWidth:=SearchCompact;
   for I:=0 to 4 do Opt.Col[I]:=146;
   try Settings(True); except on E: Exception do Application.HandleException(Self); end;
   Visibility:=TTrayVisibility.Create;
@@ -745,11 +766,6 @@ begin
       VK_C: ID:=cmdCopy;
       VK_X: ID:=cmdCut;
       VK_V: ID:=cmdPaste;
-      VK_F:
-        begin
-          TrayWindow.FocusSearch;
-          Key:=0;
-        end;
     end
   else if (Shift=[]) or (Shift=[ssShift]) then
     case Key of
@@ -760,8 +776,7 @@ begin
         end;
       VK_ESCAPE:
         begin
-          if TrayWindow.ItemDrag then TrayWindow.CancelDrag
-          else if TrayWindow.Selecting then
+          if TrayWindow.Selecting then
           begin
             TrayWindow.Selecting:=False;
             TrayWindow.Surface.Invalidate;
@@ -813,7 +828,7 @@ begin
     Selecting:=False;
     if S.Count=0 then S.Add(D.LookupRoot)
     else AnchorComponent:=Entries[FocusIndex].Comp;
-    GlobalDesignHook.SetSelection(S);
+    SetDesignerSelection(S);
   finally
     S.Free;
   end;
@@ -1049,8 +1064,7 @@ begin
   D.Modified;
   Dirty:=True;
   RefreshItems;
-  if (FormEditingHook<>nil) and (FormEditingHook.GetCurrentObjectInspector<>nil) then
-    FormEditingHook.GetCurrentObjectInspector.FillComponentList(True);
+  if FindObjectInspector<>nil then FindObjectInspector.FillComponentList(True);
 end;
 
 function TTrayWindow.SearchSpace: Integer;
@@ -1147,47 +1161,17 @@ begin
          (IndexOfComponent(Entries,TComponent(S[I]))<0) then S.Delete(I);
     if N=S.Count then Exit;
     if S.Count=0 then S.Add(D.LookupRoot);
-    GlobalDesignHook.SetSelection(S);
+    SetDesignerSelection(S);
   finally
     S.Free;
   end;
   RefreshItems;
 end;
 
-procedure TTrayWindow.SearchKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-begin
-  if (Sender<>SearchEdit) or (Shift<>[]) then Exit;
-  case Key of
-    VK_ESCAPE:
-      if SearchEdit.Text<>'' then SearchEdit.Text:=''
-      else if Scroll.CanFocus then Scroll.SetFocus;
-    VK_RETURN,VK_DOWN:
-      begin
-        RefreshItems;
-        if Length(Entries)>0 then
-        begin
-          if Scroll.CanFocus then Scroll.SetFocus;
-          SelectItem(0,[]);
-          Reveal(0);
-        end;
-      end;
-  else
-    Exit;
-  end;
-  Key:=0;
-end;
-
 procedure TTrayWindow.PaneMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X,Y: Integer);
 begin
   if Sender=SearchBar then ItemMenu:=False;
-end;
-
-procedure TTrayWindow.FocusSearch;
-begin
-  if not SearchEdit.CanFocus then Exit;
-  SearchEdit.SetFocus;
-  SearchEdit.SelectAll;
 end;
 
 procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -1515,7 +1499,6 @@ begin
   SearchEdit.ShowHint:=True;
   SearchEdit.TextHint:='Search components';
   SearchEdit.OnChange:=@SearchChanged;
-  SearchEdit.OnKeyDown:=@SearchKeyDown;
   SearchGrip:=TTrayGrip.Create(Self);
   SearchGrip.Parent:=SearchBar;
   SearchGrip.BevelOuter:=bvRaised;
@@ -1704,7 +1687,7 @@ begin
       if not Opt.Icons and (S.Count>0) then
       begin
         S.ForceUpdate:=True;
-        GlobalDesignHook.SetSelection(S);
+        SetDesignerSelection(S);
       end;
     finally
       S.Free;
@@ -2023,7 +2006,7 @@ begin
         else if not (ssShift in Shift) then S.Remove(Entries[I].Comp);
     end;
     if S.Count=0 then S.Add(D.LookupRoot);
-    GlobalDesignHook.SetSelection(S);
+    SetDesignerSelection(S);
   finally
     S.Free;
   end;

@@ -22,7 +22,7 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 
 The tray supports:
 
-- Searching by component name or class. The search box sits above the components and spans the tray. Drag the grip at its end to resize it, or double-click the grip to switch between full and compact width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button or Esc clears it.
+- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button clears it.
 - Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.
 - Sorting by creation order, name, type, or type and name.
@@ -51,10 +51,6 @@ Sorting, grouping and resizing have no effect on component positions on the form
 | Context menu | Shift+F10 |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Delete | Del |
-| Search (tray focused) | Ctrl+F |
-| Clear search | Esc in the search box |
-| Jump to first match | Enter or Down in the search box |
-| Cancel a drag | Esc |
 | Show/hide icons on form | Ctrl+H |
 
 ## Settings

@@ -19,6 +19,12 @@ type
 function IndexOfComponent(const Items: TEntries; C: TComponent): Integer;
 procedure SortEntries(var Items: TEntries; Group, Sort: Integer);
 function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;
+function Matches(const E: TEntry; const Text: string): Boolean;
+function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;
+function ClampSlot(const Items: TEntries; Slot, Group: Integer): Integer;
+function MoveSelected(const Items: TEntries; Slot, Group: Integer): Boolean;
+function DropMoves(const Items: TEntries; Slot, Group: Integer): Boolean;
+function ApplyDisplayOrder(const Items: TEntries; Group: Integer): Boolean;
 
 implementation
 
@@ -70,6 +76,169 @@ procedure SortEntries(var Items: TEntries; Group, Sort: Integer);
 begin
   if (Length(Items)>1) and ((Group<>0) or (Sort<>0)) then
     Partition(0,High(Items));
+end;
+
+function Matches(const E: TEntry; const Text: string): Boolean;
+var S: string;
+begin
+  S:=LowerCase(Trim(Text));
+  Result:=(S='') or (Pos(S,LowerCase(E.Data[0]))>0) or
+    (Pos(S,LowerCase(E.Data[1]))>0);
+end;
+
+function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;
+var I: Integer;
+    B: TRect;
+begin
+  for I:=0 to High(Items) do
+  begin
+    B:=Items[I].Box;
+    if Rows then
+    begin
+      if P.Y<(B.Top+B.Bottom) div 2 then Exit(I);
+    end
+    else if (P.Y<B.Top) or ((P.Y<B.Bottom) and (P.X<(B.Left+B.Right) div 2)) then
+      Exit(I);
+  end;
+  Result:=Length(Items);
+end;
+
+function ClampSlot(const Items: TEntries; Slot, Group: Integer): Integer;
+var I,First,Last: Integer;
+    Key: string;
+begin
+  First:=-1;
+  for I:=0 to High(Items) do
+    if Items[I].Selected then
+    begin
+      if First<0 then First:=I
+      else if (Group>0) and
+        (CompareText(Items[I].Data[Group],Items[First].Data[Group])<>0) then Exit(-1);
+    end;
+  if First<0 then Exit(-1);
+  if Slot<0 then Slot:=0;
+  if Slot>Length(Items) then Slot:=Length(Items);
+  if Group=0 then Exit(Slot);
+  Key:=Items[First].Data[Group];
+  Last:=First;
+  while (First>0) and (CompareText(Items[First-1].Data[Group],Key)=0) do Dec(First);
+  while (Last<High(Items)) and (CompareText(Items[Last+1].Data[Group],Key)=0) do Inc(Last);
+  if Slot<First then Slot:=First;
+  if Slot>Last+1 then Slot:=Last+1;
+  Result:=Slot;
+end;
+
+function MoveSelected(const Items: TEntries; Slot, Group: Integer): Boolean;
+var I,First,Old: Integer;
+    Anchor,Previous,C: TComponent;
+
+  function Stays(Index: Integer): Boolean;
+  begin
+    Result:=not Items[Index].Selected and ((Group=0) or
+      (CompareText(Items[Index].Data[Group],Items[First].Data[Group])=0));
+  end;
+
+begin
+  Result:=False;
+  Slot:=ClampSlot(Items,Slot,Group);
+  if Slot<0 then Exit;
+  First:=0;
+  while not Items[First].Selected do Inc(First);
+  Anchor:=nil;
+  Previous:=nil;
+  for I:=Slot to High(Items) do
+    if Stays(I) then
+    begin
+      Anchor:=Items[I].Comp;
+      Break;
+    end;
+  if Anchor=nil then
+    for I:=Slot-1 downto 0 do
+      if Stays(I) then
+      begin
+        Previous:=Items[I].Comp;
+        Break;
+      end;
+  if (Anchor=nil) and (Previous=nil) then Exit;
+  for I:=0 to High(Items) do
+  begin
+    if not Items[I].Selected then Continue;
+    C:=Items[I].Comp;
+    Old:=C.ComponentIndex;
+    if Anchor<>nil then
+    begin
+      if Old<Anchor.ComponentIndex then C.ComponentIndex:=Anchor.ComponentIndex-1
+      else C.ComponentIndex:=Anchor.ComponentIndex;
+    end
+    else
+    begin
+      if Old<Previous.ComponentIndex then C.ComponentIndex:=Previous.ComponentIndex
+      else C.ComponentIndex:=Previous.ComponentIndex+1;
+      Previous:=C;
+    end;
+    if C.ComponentIndex<>Old then Result:=True;
+  end;
+end;
+
+function DropMoves(const Items: TEntries; Slot, Group: Integer): Boolean;
+var I,First,Last,Count: Integer;
+begin
+  Slot:=ClampSlot(Items,Slot,Group);
+  if Slot<0 then Exit(False);
+  First:=-1;
+  Last:=-1;
+  Count:=0;
+  for I:=0 to High(Items) do
+    if Items[I].Selected then
+    begin
+      if First<0 then First:=I;
+      Last:=I;
+      Inc(Count);
+    end;
+  Result:=(Count<>Last-First+1) or (Slot<First) or (Slot>Last+1);
+end;
+
+function ApplyDisplayOrder(const Items: TEntries; Group: Integer): Boolean;
+var Root: TComponent;
+    Target: array of TComponent;
+    Used: array of Boolean;
+    I,J,K: Integer;
+    Key: string;
+
+  function KeyOf(Index: Integer): string;
+  begin
+    if Group>0 then Result:=LowerCase(Items[Index].Data[Group])
+    else Result:='';
+  end;
+
+begin
+  Result:=False;
+  if Length(Items)<2 then Exit;
+  Root:=Items[0].Comp.Owner;
+  Target:=nil;
+  SetLength(Target,Root.ComponentCount);
+  Used:=nil;
+  SetLength(Used,Length(Items));
+  for I:=0 to Root.ComponentCount-1 do
+  begin
+    Target[I]:=Root.Components[I];
+    J:=IndexOfComponent(Items,Target[I]);
+    if J<0 then Continue;
+    Key:=KeyOf(J);
+    for K:=0 to High(Items) do
+      if not Used[K] and (KeyOf(K)=Key) then
+      begin
+        Used[K]:=True;
+        Target[I]:=Items[K].Comp;
+        Break;
+      end;
+  end;
+  for I:=0 to High(Target) do
+    if Target[I].ComponentIndex<>I then
+    begin
+      Target[I].ComponentIndex:=I;
+      Result:=True;
+    end;
 end;
 
 function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;

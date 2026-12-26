@@ -1,6 +1,3 @@
-{ Copyright (c) 2026 Senecovian <senecovian@gmail.com> }
-{ LGPL-2.1-or-later with the linking exception in LICENSE }
-
 unit ComponentTrayReg;
 
 {$mode objfpc}{$H+}
@@ -15,22 +12,24 @@ uses
   Classes, SysUtils, Types, Math, TypInfo, Forms, Controls, Graphics, ExtCtrls,
   Menus, MenuIntf, StdCtrls, Buttons, LCLType, LMessages, LCLIntf, ActnList,
   ComponentReg, ComponentEditors, FormEditingIntf, PropEdits, IDEImagesIntf,
-  PackageIntf, BaseIDEIntf, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
+  PackageIntf, BaseIDEIntf, EditBtn, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
   LazIDEIntf;
 
 const
   ConfigFile = 'lazcomponenttray.xml';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdFilter=10;
+  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13;
+  SearchCompact=220; SearchMin=120;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
 type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Icons, Filter, Enabled: Boolean;
+    Icons, Filter, Enabled, SearchRight, LockSort: Boolean;
     TrayHeight: Integer;
+    SearchWidth: Integer;
   end;
 
 
@@ -43,6 +42,24 @@ type
   TTrayGrip = class(TPanel)
   public
     property MouseCapture;
+  end;
+
+  TTraySearch = class(TCustomControlFilterEdit)
+  protected
+    procedure SortAndFilter; override;
+    procedure ApplyFilterCore; override;
+    procedure MoveNext(ASelect: Boolean = False); override;
+    procedure MovePrev(ASelect: Boolean = False); override;
+    procedure MovePageUp(ASelect: Boolean = False); override;
+    procedure MovePageDown(ASelect: Boolean = False); override;
+    procedure MoveHome(ASelect: Boolean = False); override;
+    procedure MoveEnd(ASelect: Boolean = False); override;
+    function ReturnKeyHandled: Boolean; override;
+  public
+    procedure StoreSelection; override;
+    procedure RestoreSelection; override;
+    property OnChange;
+    property OnKeyDown;
   end;
 
   TTrayWindow = class(TPanel)
@@ -58,6 +75,15 @@ type
     AnchorComponent: TComponent;
     EditingComponent: TComponent;
     TrayMenu: TPopupMenu;
+    SearchBar: TPanel;
+    SearchEdit: TTraySearch;
+    SearchGrip: TTrayGrip;
+    SearchOrigin, SearchStart: Integer;
+    ResizingSearch: Boolean;
+    SearchForm: Pointer;
+    PressIndex, DropAt: Integer;
+    PressPoint: TPoint;
+    ItemDrag, CollapseOnUp: Boolean;
     Editor: TBaseComponentEditor;
     Entries: TEntries;
     Members: array of record
@@ -75,6 +101,22 @@ type
     procedure SplitterUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure FitTray(Sender: TObject);
     procedure SetTrayHeight(AHeight: Integer);
+    procedure LayoutSearch;
+    procedure SearchChanged(Sender: TObject);
+    procedure SearchKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    function SearchSpace: Integer;
+    procedure GripDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+    procedure GripUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure GripDoubleClick(Sender: TObject);
+    procedure PaneMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+    procedure FocusSearch;
+    procedure DeselectHidden;
+    function CanReorder: Boolean;
+    procedure DragTo(X,Y: Integer);
+    procedure CancelDrag;
+    procedure Drop;
+    procedure DrawDropMark(C: TCanvas);
     procedure MoveMarquee(X,Y: Integer);
     procedure FinishMarquee;
     function Highlighted(Index: Integer): Boolean;
@@ -163,6 +205,51 @@ var
 
 procedure ShowTrayWindow(Sender: TObject); forward;
 
+procedure TTraySearch.SortAndFilter;
+begin
+end;
+
+procedure TTraySearch.ApplyFilterCore;
+begin
+end;
+
+procedure TTraySearch.MoveNext(ASelect: Boolean);
+begin
+end;
+
+procedure TTraySearch.MovePrev(ASelect: Boolean);
+begin
+end;
+
+procedure TTraySearch.MovePageUp(ASelect: Boolean);
+begin
+end;
+
+procedure TTraySearch.MovePageDown(ASelect: Boolean);
+begin
+end;
+
+procedure TTraySearch.MoveHome(ASelect: Boolean);
+begin
+end;
+
+procedure TTraySearch.MoveEnd(ASelect: Boolean);
+begin
+end;
+
+function TTraySearch.ReturnKeyHandled: Boolean;
+begin
+  Result:=False;
+end;
+
+procedure TTraySearch.StoreSelection;
+begin
+end;
+
+procedure TTraySearch.RestoreSelection;
+begin
+end;
+
 function Eligible(R: TRegisteredComponent): Boolean;
 begin
   Result := (R<>nil) and (R.OrigPageName<>'') and
@@ -183,7 +270,6 @@ begin
   Result:=TComponentEditorDesigner(D);
 end;
 
-// The resizer moves to Anchors too. Only the form page owns a tray.
 function ActiveFormPage: TSourcePageControl;
 var Source: TSourceEditorInterface;
     C: TWinControl;
@@ -362,6 +448,9 @@ begin
     Flag('ShowIcons',Opt.Icons);
     Flag('FilterPalette',Opt.Filter);
     Flag('Enabled',Opt.Enabled);
+    Flag('SearchRight',Opt.SearchRight);
+    Flag('LockSort',Opt.LockSort);
+    Number('SearchWidth',Opt.SearchWidth,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
   finally
@@ -656,6 +745,11 @@ begin
       VK_C: ID:=cmdCopy;
       VK_X: ID:=cmdCut;
       VK_V: ID:=cmdPaste;
+      VK_F:
+        begin
+          TrayWindow.FocusSearch;
+          Key:=0;
+        end;
     end
   else if (Shift=[]) or (Shift=[ssShift]) then
     case Key of
@@ -666,7 +760,8 @@ begin
         end;
       VK_ESCAPE:
         begin
-          if TrayWindow.Selecting then
+          if TrayWindow.ItemDrag then TrayWindow.CancelDrag
+          else if TrayWindow.Selecting then
           begin
             TrayWindow.Selecting:=False;
             TrayWindow.Surface.Invalidate;
@@ -763,6 +858,7 @@ begin
     C.Font.Color:=clGrayText;
     R:=Rect(Px(8),Px(8),Max(Px(9),Surface.Width-Px(8)),Px(40));
     if Designer=nil then LabelIn(C,R,'No active form designer.')
+    else if Trim(SearchEdit.Text)<>'' then LabelIn(C,R,'No matches.')
     else LabelIn(C,R,'No non-visual components.');
     Exit;
   end;
@@ -857,6 +953,241 @@ begin
     C.Pen.Style:=psSolid;
     C.Brush.Style:=bsSolid;
   end;
+  if ItemDrag then DrawDropMark(C);
+end;
+
+procedure TTrayWindow.DrawDropMark(C: TCanvas);
+var B: TRect;
+    I,X: Integer;
+    P: TPoint;
+begin
+  if (DropAt<0) or (Length(Entries)=0) then Exit;
+  P:=Surface.ScreenToClient(Mouse.CursorPos);
+  I:=DropAt;
+  if (I>0) and ((I>High(Entries)) or
+     (I<DropSlot(Entries,P,Opt.View=2)) or
+     ((Opt.View<>2) and (P.Y<Entries[I].Box.Top))) then Dec(I);
+  B:=Entries[I].Box;
+  C.Brush.Color:=clHighlight;
+  if Opt.View=2 then
+  begin
+    if I<DropAt then X:=B.Bottom else X:=B.Top;
+    C.FillRect(Rect(0,X-Px(1),Surface.Width,X+Px(1)));
+  end
+  else
+  begin
+    if I<DropAt then X:=B.Right+Px(2) else X:=B.Left-Px(2);
+    C.FillRect(Rect(X-Px(1),B.Top,X+Px(1),B.Bottom));
+  end;
+end;
+
+function TTrayWindow.CanReorder: Boolean;
+var I: Integer;
+begin
+  Result:=True;
+  for I:=0 to High(Entries) do
+    if (csAncestor in Entries[I].Comp.ComponentState) and
+       ((Opt.Sort<>0) or Entries[I].Selected) then Exit(False);
+  if Opt.Sort<>0 then Result:=not Opt.LockSort;
+end;
+
+procedure TTrayWindow.DragTo(X,Y: Integer);
+var ViewY,Step: Integer;
+begin
+  ViewY:=Y-Scroll.VertScrollBar.Position;
+  Step:=0;
+  if ViewY<Px(8) then Step:=-RowSize div 2
+  else if ViewY>Scroll.ClientHeight-Px(8) then Step:=RowSize div 2;
+  if Step<>0 then
+  begin
+    Scroll.VertScrollBar.Position:=Scroll.VertScrollBar.Position+Step;
+    Y:=Surface.ScreenToClient(Mouse.CursorPos).Y;
+  end;
+  if not CanReorder then DropAt:=-1
+  else DropAt:=ClampSlot(Entries,DropSlot(Entries,Point(X,Y),Opt.View=2),Opt.Group);
+  if DropAt<0 then Surface.Cursor:=crNoDrop
+  else Surface.Cursor:=crDrag;
+  Surface.Invalidate;
+end;
+
+procedure TTrayWindow.CancelDrag;
+begin
+  PressIndex:=-1;
+  DropAt:=-1;
+  CollapseOnUp:=False;
+  if not ItemDrag then Exit;
+  ItemDrag:=False;
+  Surface.Cursor:=crDefault;
+  Surface.Invalidate;
+end;
+
+procedure TTrayWindow.Drop;
+var D: TComponentEditorDesigner;
+    Slot: Integer;
+    Reordered: Boolean;
+begin
+  Slot:=DropAt;
+  CancelDrag;
+  D:=Designer;
+  if (Slot<0) or (D=nil) or (D<>ActiveDesigner) then Exit;
+  RefreshItems;
+  if not CanReorder or not DropMoves(Entries,Slot,Opt.Group) then Exit;
+  Reordered:=False;
+  if Opt.Sort<>0 then
+  begin
+    Reordered:=ApplyDisplayOrder(Entries,Opt.Group);
+    Opt.Sort:=0;
+    if Manager<>nil then Manager.Changed(False);
+  end;
+  if MoveSelected(Entries,Slot,Opt.Group) then Reordered:=True;
+  Dirty:=True;
+  if not Reordered then
+  begin
+    RefreshItems;
+    Exit;
+  end;
+  D.Modified;
+  Dirty:=True;
+  RefreshItems;
+  if (FormEditingHook<>nil) and (FormEditingHook.GetCurrentObjectInspector<>nil) then
+    FormEditingHook.GetCurrentObjectInspector.FillComponentList(True);
+end;
+
+function TTrayWindow.SearchSpace: Integer;
+begin
+  Result:=Max(1,ClientWidth-Px(12));
+end;
+
+procedure TTrayWindow.LayoutSearch;
+var W,H,X: Integer;
+begin
+  H:=SearchEdit.Height;
+  SearchBar.Height:=H+Px(6);
+  if Opt.SearchWidth=0 then W:=SearchSpace
+  else W:=Min(SearchSpace,Px(Opt.SearchWidth));
+  if Opt.SearchRight then
+  begin
+    X:=ClientWidth-Px(3)-W;
+    SearchGrip.SetBounds(X-Px(5),Px(3),Px(5),H);
+  end
+  else
+  begin
+    X:=Px(3);
+    SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
+  end;
+  SearchEdit.SetBounds(X,Px(3),W,H);
+end;
+
+procedure TTrayWindow.GripDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if (Button<>mbLeft) or (Sender<>SearchGrip) then Exit;
+  SearchOrigin:=Mouse.CursorPos.X;
+  SearchStart:=SearchEdit.Width;
+  ResizingSearch:=True;
+  SearchGrip.MouseCapture:=True;
+end;
+
+procedure TTrayWindow.GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
+var Delta,W: Integer;
+begin
+  if (Sender<>SearchGrip) or not ResizingSearch or not (ssLeft in Shift) then Exit;
+  Delta:=Mouse.CursorPos.X-SearchOrigin;
+  if Opt.SearchRight then Delta:=-Delta;
+  if Delta=0 then Exit;
+  W:=SearchStart+Delta;
+  if W>=SearchSpace then Opt.SearchWidth:=0
+  else Opt.SearchWidth:=Max(SearchMin,MulDiv(W,96,Max(1,Px(96))));
+  LayoutSearch;
+end;
+
+procedure TTrayWindow.GripUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if (Sender<>SearchGrip) or not ResizingSearch then Exit;
+  ResizingSearch:=False;
+  SearchGrip.MouseCapture:=False;
+  if Manager<>nil then Manager.Changed(False);
+end;
+
+procedure TTrayWindow.GripDoubleClick(Sender: TObject);
+begin
+  if Sender<>SearchGrip then Exit;
+  ResizingSearch:=False;
+  SearchGrip.MouseCapture:=False;
+  Command(cmdSearchWide);
+end;
+
+procedure TTrayWindow.SearchChanged(Sender: TObject);
+begin
+  if (Sender<>SearchEdit) or (csDestroying in ComponentState) then Exit;
+  Dirty:=True;
+  if Designer=nil then Exit;
+  RefreshItems;
+  if Trim(SearchEdit.Text)<>'' then DeselectHidden;
+  Scroll.VertScrollBar.Position:=0;
+  Scroll.HorzScrollBar.Position:=0;
+end;
+
+procedure TTrayWindow.DeselectHidden;
+var S: TPersistentSelectionList;
+    I,N: Integer;
+    D: TComponentEditorDesigner;
+begin
+  D:=Designer;
+  if (D=nil) or (GlobalDesignHook=nil) or
+     (GlobalDesignHook.LookupRoot<>D.LookupRoot) then Exit;
+  S:=TPersistentSelectionList.Create;
+  try
+    GlobalDesignHook.GetSelection(S);
+    N:=S.Count;
+    for I:=S.Count-1 downto 0 do
+      if (S[I] is TComponent) and not (S[I] is TControl) and
+         (S[I]<>D.LookupRoot) and
+         (IndexOfComponent(Entries,TComponent(S[I]))<0) then S.Delete(I);
+    if N=S.Count then Exit;
+    if S.Count=0 then S.Add(D.LookupRoot);
+    GlobalDesignHook.SetSelection(S);
+  finally
+    S.Free;
+  end;
+  RefreshItems;
+end;
+
+procedure TTrayWindow.SearchKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Sender<>SearchEdit) or (Shift<>[]) then Exit;
+  case Key of
+    VK_ESCAPE:
+      if SearchEdit.Text<>'' then SearchEdit.Text:=''
+      else if Scroll.CanFocus then Scroll.SetFocus;
+    VK_RETURN,VK_DOWN:
+      begin
+        RefreshItems;
+        if Length(Entries)>0 then
+        begin
+          if Scroll.CanFocus then Scroll.SetFocus;
+          SelectItem(0,[]);
+          Reveal(0);
+        end;
+      end;
+  else
+    Exit;
+  end;
+  Key:=0;
+end;
+
+procedure TTrayWindow.PaneMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X,Y: Integer);
+begin
+  if Sender=SearchBar then ItemMenu:=False;
+end;
+
+procedure TTrayWindow.FocusSearch;
+begin
+  if not SearchEdit.CanFocus then Exit;
+  SearchEdit.SetFocus;
+  SearchEdit.SelectAll;
 end;
 
 procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -865,6 +1196,7 @@ begin
   if (Designer=nil) or (Designer<>ActiveDesigner) then Exit;
   Selecting:=False;
   ItemMenu:=False;
+  CancelDrag;
   if Manager<>nil then
   begin
     Manager.FilterHost:=Self;
@@ -894,7 +1226,17 @@ begin
     if I>=0 then
     begin
       ItemMenu:=True;
-      if Button=mbLeft then SelectItem(I,Shift)
+      if Button=mbLeft then
+      begin
+        if Entries[I].Selected and (Shift*[ssShift,ssCtrl,ssDouble]=[]) then
+          CollapseOnUp:=True
+        else SelectItem(I,Shift);
+        if Shift*[ssShift,ssCtrl,ssDouble]=[] then
+        begin
+          PressIndex:=I;
+          PressPoint:=Point(X,Y);
+        end;
+      end
       else if not Entries[I].Selected then SelectItem(I,[]);
       Exit;
     end;
@@ -923,6 +1265,18 @@ begin
     Selecting:=False;
     Surface.Invalidate;
   end;
+  if (PressIndex>=0) and (Sender=Surface) then
+  begin
+    if not (ssLeft in Shift) then CancelDrag
+    else
+    begin
+      if not ItemDrag then
+        ItemDrag:=(Abs(X-PressPoint.X)>Mouse.DragThreshold) or
+          (Abs(Y-PressPoint.Y)>Mouse.DragThreshold);
+      if ItemDrag then DragTo(X,Y);
+      Exit;
+    end;
+  end;
   if (DragCol<0) or not (ssLeft in Shift) then
   begin
     if Sender=Surface then
@@ -947,8 +1301,18 @@ begin
 end;
 
 procedure TTrayWindow.TrayMouseUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
+var I: Integer;
 begin
   if Button<>mbLeft then Exit;
+  if ItemDrag then
+  begin
+    DragTo(X,Y);
+    Drop;
+    Exit;
+  end;
+  I:=PressIndex;
+  if CollapseOnUp and (I>=0) and (I<=High(Entries)) then SelectItem(I,[]);
+  CancelDrag;
   if Selecting and (Sender=Surface) then
   begin
     ExtendSelection:=ExtendSelection or (ssCtrl in Shift) or (ssShift in Shift);
@@ -964,6 +1328,7 @@ end;
 procedure TTrayWindow.DoubleClick(Sender: TObject);
 var P: TPoint;
 begin
+  CancelDrag;
   if Sender=Surface then
   begin
     P:=Surface.ScreenToClient(Mouse.CursorPos);
@@ -1005,9 +1370,11 @@ begin
 end;
 
 procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
+var Lowest: Integer;
 begin
   if Parent=nil then Exit;
-  Height:=EnsureRange(AHeight,Px(36),Max(Px(36),Parent.ClientHeight-Px(80)));
+  Lowest:=Splitter.Height+SearchBar.Height+Px(30);
+  Height:=EnsureRange(AHeight,Lowest,Max(Lowest,Parent.ClientHeight-Px(80)));
 end;
 
 procedure TTrayWindow.SplitterDown(Sender: TObject; Button: TMouseButton;
@@ -1050,7 +1417,7 @@ begin
   Splitter.MouseCapture:=False;
   RefreshItems;
   Extent:=Flow(Max(1,Scroll.Width));
-  H:=Extent.cy+Splitter.Height;
+  H:=Extent.cy+Splitter.Height+SearchBar.Height;
   if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
   SetTrayHeight(H);
   Opt.TrayHeight:=MulDiv(Height,96,Px(96));
@@ -1125,9 +1492,42 @@ begin
   FocusIndex:=-1;
   RevealIndex:=-1;
   DragCol:=-1;
+  PressIndex:=-1;
+  DropAt:=-1;
   Dirty:=True;
   TrayMenu:=TPopupMenu.Create(Self);
   TrayMenu.OnPopup:=@BuildMenu;
+  SearchBar:=TPanel.Create(Self);
+  SearchBar.Parent:=Self;
+  SearchBar.Top:=Splitter.Height;
+  SearchBar.Align:=alTop;
+  SearchBar.BevelOuter:=bvNone;
+  SearchBar.Caption:='';
+  SearchBar.Color:=clWindow;
+  SearchBar.ParentColor:=False;
+  SearchBar.PopupMenu:=TrayMenu;
+  SearchBar.OnMouseDown:=@PaneMouseDown;
+  SearchEdit:=TTraySearch.Create(Self);
+  SearchEdit.Parent:=SearchBar;
+  SearchEdit.CharCase:=ecNormal;
+  SearchEdit.FocusOnButtonClick:=True;
+  SearchEdit.ButtonHint:='Clear search';
+  SearchEdit.ShowHint:=True;
+  SearchEdit.TextHint:='Search components';
+  SearchEdit.OnChange:=@SearchChanged;
+  SearchEdit.OnKeyDown:=@SearchKeyDown;
+  SearchGrip:=TTrayGrip.Create(Self);
+  SearchGrip.Parent:=SearchBar;
+  SearchGrip.BevelOuter:=bvRaised;
+  SearchGrip.Color:=clBtnFace;
+  SearchGrip.ParentColor:=False;
+  SearchGrip.Cursor:=crSizeWE;
+  SearchGrip.Hint:='Drag to resize; double-click for full width';
+  SearchGrip.ShowHint:=True;
+  SearchGrip.OnMouseDown:=@GripDown;
+  SearchGrip.OnMouseMove:=@GripMove;
+  SearchGrip.OnMouseUp:=@GripUp;
+  SearchGrip.OnDblClick:=@GripDoubleClick;
   Scroll:=TScrollBox.Create(Self);
   Scroll.Parent:=Self;
   Scroll.Align:=alClient;
@@ -1169,6 +1569,7 @@ begin
   end;
   ReleaseDesigner;
   if NameEdit<>nil then NameEdit.OnExit:=nil;
+  if SearchEdit<>nil then SearchEdit.OnChange:=nil;
   if Scroll<>nil then
   begin
     Scroll.OnEnter:=nil;
@@ -1212,6 +1613,7 @@ procedure TTrayWindow.ClearItems;
 begin
   SetLength(Entries,0);
   SetLength(Members,0);
+  CancelDrag;
   AnchorComponent:=nil;
   DragCol:=-1;
   FreeAndNil(Editor);
@@ -1287,6 +1689,11 @@ begin
     OriginalIcons:=D.ShowNonVisualComponents;
     HasOriginalIcons:=True;
     Dirty:=True;
+    if SearchForm<>Pointer(D.Form) then
+    begin
+      SearchForm:=Pointer(D.Form);
+      SearchEdit.Text:='';
+    end;
   end;
   if D.ShowNonVisualComponents<>Opt.Icons then
   begin
@@ -1320,6 +1727,7 @@ var
 begin
   if InLayout or (csDestroying in ComponentState) or
      (Scroll=nil) or (Surface=nil) then Exit;
+  LayoutSearch;
   InLayout:=True;
   DisableAlign;
   try
@@ -1393,6 +1801,7 @@ begin
     E.Ordinal:=I;
     E.Data[0]:=C.Name;
     E.Data[1]:=C.ClassName;
+    if not Matches(E,SearchEdit.Text) then Continue;
     if R<>nil then E.Data[2]:=R.OrigPageName
     else E.Data[2]:='(unregistered)';
     E.Data[3]:='(unknown)';
@@ -1413,6 +1822,7 @@ begin
   end;
   SetLength(Entries,N);
   SortEntries(Entries,Opt.Group,Opt.Sort);
+  CancelDrag;
   Selecting:=False;
   Hot:=-1;
   FocusIndex:=IndexOfComponent(Entries,FocusedItem);
@@ -1630,6 +2040,11 @@ end;
 procedure TTrayWindow.FocusAdded(C: TComponent);
 var I: Integer;
 begin
+  if (IndexOfComponent(Entries,C)<0) and (SearchEdit.Text<>'') then
+  begin
+    SearchEdit.Text:='';
+    RefreshItems;
+  end;
   for I:=0 to High(Entries) do
     if Entries[I].Comp=C then
     begin
@@ -1784,6 +2199,13 @@ begin
           Manager.WantFilter:=Opt.Filter;
         end;
       end;
+    cmdSearchSide:
+      begin
+        Opt.SearchRight:=not Opt.SearchRight;
+        if Opt.SearchWidth=0 then Opt.SearchWidth:=SearchCompact;
+      end;
+    cmdLockSort: Opt.LockSort:=not Opt.LockSort;
+    cmdSearchWide: Opt.SearchWidth:=IfThen(Opt.SearchWidth=0,SearchCompact,0);
     cmdView..cmdView+2:
       begin
         Opt.View:=ID-cmdView;
@@ -1803,6 +2225,7 @@ begin
   if ID>=cmdIcons then
   begin
     if Manager<>nil then Manager.Changed(Rebuild);
+    if (ID=cmdSearchSide) or (ID=cmdSearchWide) then Arrange;
     if ID=cmdIcons then
     begin
       Sync;
@@ -1919,7 +2342,10 @@ begin
   Choices('View',cmdView,Opt.View,['Icons','Small Icons','Details']);
   Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
+  Add(Options,'Lock Sort Order',cmdLockSort).Checked:=Opt.LockSort;
   Add(Options,'-',0);
+  Add(Options,'Full-Width Search Box',cmdSearchWide).Checked:=Opt.SearchWidth=0;
+  Add(Options,'Search Box on Right',cmdSearchSide).Checked:=Opt.SearchRight;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
 end;

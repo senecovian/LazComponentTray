@@ -22,6 +22,8 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 
 The tray supports:
 
+- Searching by component name or class. The search box sits above the components and spans the tray. Drag the grip at its end to resize it, or double-click the grip to switch between full and compact width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button or Esc clears it.
+- Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.
 - Sorting by creation order, name, type, or type and name.
 - Grouping by type, category or package.
@@ -31,6 +33,8 @@ The tray supports:
 Drag the top edge of the tray to resize it, or double-click it to fit the contents.
 
 The tray is only visible on the Designer tab. You can turn it on or off from **View > Component Tray**.
+
+Dragging in a sorted view saves the order shown on screen, applies the move and switches **Sort by** to **Creation Order**. While a search is active, only the listed components are rearranged. Turn on **Lock Sort Order** in the context menu to keep the sort and block dragging in sorted views. With grouping on, components move only within their group. Inherited components cannot be reordered, and a reorder cannot be undone with Ctrl+Z.
 
 Sorting, grouping and resizing have no effect on component positions on the form. Turning off the tray restores the designer's original icon visibility.
 
@@ -47,11 +51,15 @@ Sorting, grouping and resizing have no effect on component positions on the form
 | Context menu | Shift+F10 |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Delete | Del |
+| Search (tray focused) | Ctrl+F |
+| Clear search | Esc in the search box |
+| Jump to first match | Enter or Down in the search box |
+| Cancel a drag | Esc |
 | Show/hide icons on form | Ctrl+H |
 
 ## Settings
 
-The tray remembers its height and visibility between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
+The tray remembers its height, visibility, search box width and side, and the sort lock between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
 
 ## License
 

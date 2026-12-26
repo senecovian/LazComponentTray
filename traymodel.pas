@@ -18,6 +18,7 @@ type
 
 function IndexOfComponent(const Items: TEntries; C: TComponent): Integer;
 procedure SortEntries(var Items: TEntries; Group, Sort: Integer);
+function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;
 function Matches(const E: TEntry; const Text: string): Boolean;
 function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;
 function ClampSlot(const Items: TEntries; Slot, Group: Integer): Integer;
@@ -238,6 +239,31 @@ begin
       Target[I].ComponentIndex:=I;
       Result:=True;
     end;
+end;
+
+function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;
+var I: Integer;
+    DX,DY,BestX,BestY: Int64;
+    B: TRect;
+begin
+  if (Origin<0) or (Origin>High(Items)) then Exit(-1);
+  Result:=Origin;
+  B:=Items[Origin].Box;
+  BestX:=High(Int64);
+  BestY:=High(Int64);
+  for I:=0 to High(Items) do
+  begin
+    DY:=Int64(Items[I].Box.Top)-B.Top;
+    if not Down then DY:=-DY;
+    if DY<=0 then Continue;
+    DX:=Abs(Int64(Items[I].Box.Left)-B.Left);
+    if (DY<BestY) or ((DY=BestY) and (DX<BestX)) then
+    begin
+      BestY:=DY;
+      BestX:=DX;
+      Result:=I;
+    end;
+  end;
 end;
 
 end.

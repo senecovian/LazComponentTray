@@ -51,6 +51,7 @@ end;
 
 begin
   Items:=nil;
+  Assert(NextRow(Items,0,True)=-1);
   Target:=TComponent.Create(nil);
   try
     SetLength(Items,512);
@@ -75,6 +76,17 @@ begin
         Items[I].Comp:=nil;
         Assert(IndexOfComponent(Items,Target)=-1);
       end;
+    SetLength(Items,4);
+    Items[0].Box:=Rect(0,0,80,30);
+    Items[1].Box:=Rect(90,0,160,30);
+    Items[2].Box:=Rect(0,40,70,70);
+    Items[3].Box:=Rect(80,40,160,70);
+    Assert(NextRow(Items,1,True)=3);
+    Assert(NextRow(Items,3,False)=1);
+    Assert(NextRow(Items,0,False)=0);
+    Items[3].Box.Top:=1000000000;
+    Assert(NextRow(Items,1,True)=2);
+    Assert(NextRow(Items,3,True)=3);
     SetLength(Items,3);
     Items[0].Box:=Rect(0,0,80,30);
     Items[1].Box:=Rect(90,0,160,30);

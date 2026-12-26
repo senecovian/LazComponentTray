@@ -12,7 +12,7 @@
     </CompilerOptions>
     <Description Value="Displays non-visual components in a tray alongside the Lazarus form designer.&#10;&#10;Copyright (c) 2026 Senecovian &lt;senecovian@gmail.com&gt;"/>
     <License Value="LGPL-2.1-or-later with the linking exception in LICENSE"/>
-    <Version Minor="1"/>
+    <Version Minor="2"/>
     <Files Count="2">
       <Item1>
         <Filename Value="componenttrayreg.pas"/>

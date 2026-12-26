@@ -46,6 +46,8 @@ type
 
   TTraySearch = class(TCustomControlFilterEdit)
   protected
+    procedure EditKeyDown(var Key: Word; Shift: TShiftState); override;
+    procedure EditKeyPress(var Key: Char); override;
     procedure SortAndFilter; override;
     procedure ApplyFilterCore; override;
     procedure MoveNext(ASelect: Boolean = False); override;
@@ -223,6 +225,31 @@ begin
     OI.OnSelectPersistentsInOI(OI);
   end
   else GlobalDesignHook.SetSelection(S);
+end;
+
+procedure TTraySearch.EditKeyDown(var Key: Word; Shift: TShiftState);
+var Caret,From: Integer;
+begin
+  if (Key<>VK_BACK) or (Shift<>[ssCtrl]) then
+  begin
+    inherited EditKeyDown(Key,Shift);
+    Exit;
+  end;
+  Key:=0;
+  if SelLength=0 then
+  begin
+    Caret:=SelStart;
+    From:=WordStart(UTF8Decode(Text),Caret);
+    SelStart:=From;
+    SelLength:=Caret-From;
+  end;
+  if SelLength>0 then SelText:='';
+end;
+
+procedure TTraySearch.EditKeyPress(var Key: Char);
+begin
+  if Key=#127 then Key:=#0
+  else inherited EditKeyPress(Key);
 end;
 
 procedure TTraySearch.SortAndFilter;

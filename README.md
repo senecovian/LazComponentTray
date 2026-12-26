@@ -52,6 +52,7 @@ Sorting, grouping and resizing have no effect on component positions on the form
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Delete | Del |
 | Show/hide icons on form | Ctrl+H |
+| Delete the previous word in the search box | Ctrl+Backspace |
 
 ## Settings
 

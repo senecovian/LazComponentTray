@@ -106,6 +106,13 @@ begin
     Assert(Matches(Items[0],'topen'));
     Assert(not Matches(Items[0],'timer'));
 
+    Assert(WordStart('open dialog',11)=5);
+    Assert(WordStart('open dialog  ',13)=5);
+    Assert(WordStart('open dialog',5)=0);
+    Assert(WordStart('open dialog',7)=5);
+    Assert(WordStart('timer',99)=0);
+    Assert(WordStart('',0)=0);
+
     Root:=TComponent.Create(nil);
     try
       Reset('A');    Assert(MoveSelected(Items,3,0));  Assert(Order='BCADE');

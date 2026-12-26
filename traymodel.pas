@@ -20,6 +20,7 @@ function IndexOfComponent(const Items: TEntries; C: TComponent): Integer;
 procedure SortEntries(var Items: TEntries; Group, Sort: Integer);
 function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;
 function Matches(const E: TEntry; const Text: string): Boolean;
+function WordStart(const Text: UnicodeString; Caret: Integer): Integer;
 function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;
 function ClampSlot(const Items: TEntries; Slot, Group: Integer): Integer;
 function MoveSelected(const Items: TEntries; Slot, Group: Integer): Boolean;
@@ -84,6 +85,14 @@ begin
   S:=LowerCase(Trim(Text));
   Result:=(S='') or (Pos(S,LowerCase(E.Data[0]))>0) or
     (Pos(S,LowerCase(E.Data[1]))>0);
+end;
+
+function WordStart(const Text: UnicodeString; Caret: Integer): Integer;
+begin
+  Result:=Caret;
+  if Result>Length(Text) then Result:=Length(Text);
+  while (Result>0) and (Text[Result]<=' ') do Dec(Result);
+  while (Result>0) and (Text[Result]>' ') do Dec(Result);
 end;
 
 function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;

@@ -172,7 +172,7 @@ type
     Visibility: TTrayVisibility;
     PreviousPopup: TNotifyEvent;
     Timer: TTimer;
-    Filtered, WantFilter, Busy, FromPalette, DropPending: Boolean;
+    Filtered, WantFilter, Busy, FromPalette, DropPending, GridPlace: Boolean;
     FilterHost: TTrayWindow;
     Hooked, Queued, SinglePlacement: Boolean;
     Pending: TComponent;
@@ -188,6 +188,7 @@ type
     procedure Tick(Sender: TObject);
     procedure Vote(R: TRegisteredComponent; var Value: Integer);
     procedure UserInput(Sender: TObject; var Msg: TLMessage);
+    procedure PlaceInGrid(C: TComponent);
     procedure KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure Changed(ADirty: Boolean = True);
     procedure Settings(Load: Boolean);
@@ -601,6 +602,8 @@ begin
   if not (C.Owner is TWinControl) or (csLoading in C.Owner.ComponentState)
      or (csSubComponent in C.ComponentStyle) or C.HasParent
      or not Eligible(IDEComponentPalette.FindRegComponent(C.ClassType)) then Exit;
+  if GridPlace and (IDEComponentPalette.Selected<>nil) and
+     (IDEComponentPalette.Selected.ComponentClass=C.ClassType) then PlaceInGrid(C);
   if Pending<>nil then Pending.RemoveFreeNotification(Self);
   Pending:=C;
   SinglePlacement:=Select;
@@ -695,6 +698,38 @@ begin
   end;
 end;
 
+procedure TManager.PlaceInGrid(C: TComponent);
+var Root: TWinControl;
+    Other: TComponent;
+    Taken: array of TPoint;
+    P: TPoint;
+    I,N,L,T: Integer;
+
+  function Scaled(Value: Integer): Integer;
+  begin
+    Result:=MulDiv(Value,Screen.PixelsPerInch,96);
+  end;
+
+begin
+  Root:=TWinControl(C.Owner);
+  SetLength(Taken,Root.ComponentCount);
+  N:=0;
+  for I:=0 to Root.ComponentCount-1 do
+  begin
+    Other:=Root.Components[I];
+    if (Other=C) or (Other is TControl) or Other.HasParent or
+       (csSubComponent in Other.ComponentStyle) then Continue;
+    GetComponentLeftTopOrDesignInfo(Other,L,T);
+    Taken[N]:=Point(L,T);
+    Inc(N);
+  end;
+  SetLength(Taken,N);
+  P:=FreeSlot(Taken,Size(Root.ClientWidth,Root.ClientHeight),
+    Point(Scaled(20),Scaled(8)),Point(Scaled(64),Scaled(48)),Scaled(24)+4);
+  SetComponentLeftTopOrDesignInfo(C,P.X,P.Y);
+  Root.Invalidate;
+end;
+
 procedure TManager.UserInput(Sender: TObject; var Msg: TLMessage);
 var P: TPoint;
     C: TControl;
@@ -730,7 +765,11 @@ begin
     C:=TControl(Sender)
   else C:=FindControlAtPosition(P,True);
   if Msg.Msg=LM_LBUTTONDOWN then
+  begin
     FromPalette:=(C is TSpeedButton) and (Pos('PaletteBtn',C.Name)=1);
+    GridPlace:=((C=nil) or not (csDesigning in C.ComponentState)) and
+      not ((Sender is TControl) and (csDesigning in TControl(Sender).ComponentState));
+  end;
   while C<>nil do
   begin
     if (TrayWindow<>nil) and ((C=TrayWindow) or TrayWindow.IsParentOf(C)) then Exit;

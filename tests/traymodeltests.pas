@@ -113,6 +113,13 @@ begin
     Assert(WordStart('timer',99)=0);
     Assert(WordStart('',0)=0);
 
+    Assert(FreeSlot([],Size(100,100),Point(10,10),Point(40,40),20)=Point(10,10));
+    Assert(FreeSlot([Point(10,10)],Size(100,100),Point(10,10),Point(40,40),20)=Point(50,10));
+    Assert(FreeSlot([Point(15,15),Point(50,10)],Size(100,100),Point(10,10),Point(40,40),20)=Point(10,50));
+    Assert(FreeSlot([Point(10,10),Point(50,10),Point(10,50),Point(50,50)],Size(100,100),Point(10,10),Point(40,40),20)=Point(10,10));
+    Assert(FreeSlot([Point(10,10),Point(50,10),Point(10,50),Point(50,50),Point(10,10)],Size(100,100),Point(10,10),Point(40,40),20)=Point(50,10));
+    Assert(FreeSlot([],Size(5,5),Point(10,10),Point(40,40),20)=Point(10,10));
+
     Root:=TComponent.Create(nil);
     try
       Reset('A');    Assert(MoveSelected(Items,3,0));  Assert(Order='BCADE');

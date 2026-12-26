@@ -4,7 +4,7 @@ unit TrayModel;
 
 interface
 
-uses Classes, Types;
+uses Classes, Types, Math;
 
 type
   TEntry = record
@@ -21,6 +21,7 @@ procedure SortEntries(var Items: TEntries; Group, Sort: Integer);
 function NextRow(const Items: TEntries; Origin: Integer; Down: Boolean): Integer;
 function Matches(const E: TEntry; const Text: string): Boolean;
 function WordStart(const Text: UnicodeString; Caret: Integer): Integer;
+function FreeSlot(const Taken: array of TPoint; const Area: TSize; const Origin,Step: TPoint; Icon: Integer): TPoint;
 function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;
 function ClampSlot(const Items: TEntries; Slot, Group: Integer): Integer;
 function MoveSelected(const Items: TEntries; Slot, Group: Integer): Boolean;
@@ -93,6 +94,28 @@ begin
   if Result>Length(Text) then Result:=Length(Text);
   while (Result>0) and (Text[Result]<=' ') do Dec(Result);
   while (Result>0) and (Text[Result]>' ') do Dec(Result);
+end;
+
+function FreeSlot(const Taken: array of TPoint; const Area: TSize; const Origin,Step: TPoint; Icon: Integer): TPoint;
+var Column,Row,I,Used,Least: Integer;
+    P: TPoint;
+begin
+  Result:=Origin;
+  Least:=MaxInt;
+  for Row:=0 to Max(0,(Area.cy-Origin.Y-Icon) div Step.Y) do
+    for Column:=0 to Max(0,(Area.cx-Origin.X-Icon) div Step.X) do
+    begin
+      P:=Point(Origin.X+Column*Step.X,Origin.Y+Row*Step.Y);
+      Used:=0;
+      for I:=0 to High(Taken) do
+        if (Abs(Taken[I].X-P.X)<Icon) and (Abs(Taken[I].Y-P.Y)<Icon) then Inc(Used);
+      if Used<Least then
+      begin
+        Least:=Used;
+        Result:=P;
+        if Used=0 then Exit;
+      end;
+    end;
 end;
 
 function DropSlot(const Items: TEntries; const P: TPoint; Rows: Boolean): Integer;

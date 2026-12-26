@@ -22,7 +22,7 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 
 The tray supports:
 
-- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button clears it.
+- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Show Search Box** in the context menu to turn searching off.
 - Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.
 - Sorting by creation order, name, type, or type and name.
@@ -56,7 +56,7 @@ Sorting, grouping and resizing have no effect on component positions on the form
 
 ## Settings
 
-The tray remembers its height, visibility, search box width and side, and the sort lock between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
+The tray remembers its height, visibility, search box visibility, width and side, and the sort lock between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
 
 ## License
 

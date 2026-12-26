@@ -19,7 +19,7 @@ const
   ConfigFile = 'lazcomponenttray.xml';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13;
+  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14;
   SearchCompact=220; SearchMin=120;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
@@ -27,7 +27,7 @@ type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Icons, Filter, Enabled, SearchRight, LockSort: Boolean;
+    Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch: Boolean;
     TrayHeight: Integer;
     SearchWidth: Integer;
   end;
@@ -63,6 +63,11 @@ type
     property OnChange;
   end;
 
+  TTrayScroll = class(TScrollBox)
+  public
+    property OnUTF8KeyPress;
+  end;
+
   TTrayWindow = class(TPanel)
   private
     Host: TCustomForm;
@@ -70,7 +75,7 @@ type
     ResizeOrigin, ResizeHeight: Integer;
     ResizingTray: Boolean;
     Surface: TPaintBox;
-    Scroll: TScrollBox;
+    Scroll: TTrayScroll;
     NameEdit: TEdit;
     EditingName: string;
     AnchorComponent: TComponent;
@@ -104,6 +109,7 @@ type
     procedure SetTrayHeight(AHeight: Integer);
     procedure LayoutSearch;
     procedure SearchChanged(Sender: TObject);
+    procedure TypeToSearch(Sender: TObject; var UTF8Key: TUTF8Char);
     function SearchSpace: Integer;
     procedure GripDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
@@ -499,6 +505,7 @@ begin
     Flag('Enabled',Opt.Enabled);
     Flag('SearchRight',Opt.SearchRight);
     Flag('LockSort',Opt.LockSort);
+    Flag('ShowSearch',Opt.ShowSearch);
     Number('SearchWidth',Opt.SearchWidth,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
@@ -512,6 +519,7 @@ var I: Integer;
 begin
   inherited Create(AOwner);
   Opt.Enabled:=True;
+  Opt.ShowSearch:=True;
   Opt.TrayHeight:=120;
   Opt.Filter:=True;
   Opt.SearchWidth:=SearchCompact;
@@ -1142,6 +1150,8 @@ end;
 procedure TTrayWindow.LayoutSearch;
 var W,H,X: Integer;
 begin
+  if Opt.ShowSearch and not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
+  SearchBar.Visible:=Opt.ShowSearch;
   H:=SearchEdit.Height;
   SearchBar.Height:=H+Px(6);
   if Opt.SearchWidth=0 then W:=SearchSpace
@@ -1208,6 +1218,20 @@ begin
   if Trim(SearchEdit.Text)<>'' then DeselectHidden;
   Scroll.VertScrollBar.Position:=0;
   Scroll.HorzScrollBar.Position:=0;
+end;
+
+procedure TTrayWindow.TypeToSearch(Sender: TObject; var UTF8Key: TUTF8Char);
+var Typed: string;
+begin
+  if (Sender<>Scroll) or not Opt.ShowSearch or (Designer=nil) or
+     (UTF8Key='') or (UTF8Key[1]<=' ') or (UTF8Key=#127) or
+     not SearchEdit.CanFocus then Exit;
+  Typed:=UTF8Key;
+  UTF8Key:='';
+  SearchEdit.SetFocus;
+  SearchEdit.Text:=SearchEdit.Text+Typed;
+  SearchEdit.SelStart:=Length(UTF8Decode(SearchEdit.Text));
+  SearchEdit.SelLength:=0;
 end;
 
 procedure TTrayWindow.DeselectHidden;
@@ -1423,7 +1447,7 @@ procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
 var Lowest: Integer;
 begin
   if Parent=nil then Exit;
-  Lowest:=Splitter.Height+SearchBar.Height+Px(30);
+  Lowest:=Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0)+Px(30);
   Height:=EnsureRange(AHeight,Lowest,Max(Lowest,Parent.ClientHeight-Px(80)));
 end;
 
@@ -1467,7 +1491,7 @@ begin
   Splitter.MouseCapture:=False;
   RefreshItems;
   Extent:=Flow(Max(1,Scroll.Width));
-  H:=Extent.cy+Splitter.Height+SearchBar.Height;
+  H:=Extent.cy+Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0);
   if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
   SetTrayHeight(H);
   Opt.TrayHeight:=MulDiv(Height,96,Px(96));
@@ -1585,7 +1609,7 @@ begin
   SearchGrip.OnMouseMove:=@GripMove;
   SearchGrip.OnMouseUp:=@GripUp;
   SearchGrip.OnDblClick:=@GripDoubleClick;
-  Scroll:=TScrollBox.Create(Self);
+  Scroll:=TTrayScroll.Create(Self);
   Scroll.Parent:=Self;
   Scroll.Align:=alClient;
   Scroll.DoubleBuffered:=True;
@@ -1598,6 +1622,7 @@ begin
   Scroll.OnEnter:=@FocusChanged;
   Scroll.OnExit:=@FocusChanged;
   Scroll.OnMouseDown:=@TrayMouseDown;
+  Scroll.OnUTF8KeyPress:=@TypeToSearch;
   Surface:=TPaintBox.Create(Self);
   Surface.Parent:=Scroll;
   Surface.OnMouseDown:=@TrayMouseDown;
@@ -2262,6 +2287,15 @@ begin
         if Opt.SearchWidth=0 then Opt.SearchWidth:=SearchCompact;
       end;
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
+    cmdShowSearch:
+      begin
+        Opt.ShowSearch:=not Opt.ShowSearch;
+        if not Opt.ShowSearch then
+        begin
+          SearchEdit.Text:='';
+          if Scroll.CanFocus then Scroll.SetFocus;
+        end;
+      end;
     cmdSearchWide: Opt.SearchWidth:=IfThen(Opt.SearchWidth=0,SearchCompact,0);
     cmdView..cmdView+2:
       begin
@@ -2282,7 +2316,7 @@ begin
   if ID>=cmdIcons then
   begin
     if Manager<>nil then Manager.Changed(Rebuild);
-    if (ID=cmdSearchSide) or (ID=cmdSearchWide) then Arrange;
+    if (ID=cmdSearchSide) or (ID=cmdSearchWide) or (ID=cmdShowSearch) then Arrange;
     if ID=cmdIcons then
     begin
       Sync;
@@ -2401,8 +2435,12 @@ begin
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
   Add(Options,'Lock Sort Order',cmdLockSort).Checked:=Opt.LockSort;
   Add(Options,'-',0);
-  Add(Options,'Full-Width Search Box',cmdSearchWide).Checked:=Opt.SearchWidth=0;
-  Add(Options,'Search Box on Right',cmdSearchSide).Checked:=Opt.SearchRight;
+  Add(Options,'Show Search Box',cmdShowSearch).Checked:=Opt.ShowSearch;
+  if Opt.ShowSearch then
+  begin
+    Add(Options,'Full-Width Search Box',cmdSearchWide).Checked:=Opt.SearchWidth=0;
+    Add(Options,'Search Box on Right',cmdSearchSide).Checked:=Opt.SearchRight;
+  end;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
 end;

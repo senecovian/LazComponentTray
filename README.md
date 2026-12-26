@@ -38,20 +38,9 @@ Dragging in a sorted view saves the order shown on screen, applies the move and 
 
 Sorting, grouping and resizing have no effect on component positions on the form. Turning off the tray restores the designer's original icon visibility.
 
-## Keyboard shortcuts
+## Selection
 
-| Action | Shortcut |
-| --- | --- |
-| Navigate | Arrow keys, Home, End |
-| Toggle selection | Ctrl+Click |
-| Select a range | Shift+Click or Shift+Arrow |
-| Select all | Ctrl+A |
-| Open component editor | Double-click or Enter |
-| Rename | F2 |
-| Context menu | Shift+F10 |
-| Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
-| Delete | Del |
-| Show/hide icons on form | Ctrl+H |
+The tray has no keyboard shortcuts; use the mouse and the context menu. Ctrl+Click toggles a component and Shift+Click selects a range. Enter and Esc confirm or cancel a rename.
 
 ## Settings
 

@@ -118,9 +118,8 @@ type
     procedure FinishMarquee;
     function Highlighted(Index: Integer): Boolean;
     function OnCanvas(C: TControl): Boolean;
-    procedure SelectControls(Step: Integer);
+    procedure SelectControls;
     procedure LeaveTraySelection;
-    procedure Navigate(Key: Word; Shift: TShiftState);
     function ItemAt(X,Y: Integer): Integer;
     procedure Reveal(Index: Integer);
     procedure BeginRename(C: TComponent);
@@ -151,7 +150,6 @@ type
     procedure SelectItem(Index: Integer; Shift: TShiftState);
     procedure FocusAdded(C: TComponent);
     procedure InsertPalette;
-    procedure ShowKeyboardMenu;
     procedure BuildMenu(Sender: TObject);
     procedure MenuClick(Sender: TObject);
     procedure Command(ID: Integer);
@@ -365,10 +363,10 @@ begin
   end;
 end;
 
-procedure TTrayWindow.SelectControls(Step: Integer);
+procedure TTrayWindow.SelectControls;
 var Root,C: TComponent;
     S: TPersistentSelectionList;
-    I,Start,Idx: Integer;
+    I: Integer;
     D: TComponentEditorDesigner;
   function Selectable(A: TComponent): Boolean;
   var W: TControl;
@@ -390,22 +388,10 @@ begin
   Root:=D.LookupRoot;
   S:=TPersistentSelectionList.Create;
   try
-    Start:=IfThen(Step<0,0,-1);
-    if Step<>0 then
-    begin
-      GlobalDesignHook.GetSelection(S);
-      if (S.Count=1) and (S[0] is TComponent) and
-         (TComponent(S[0]).Owner=Root) then Start:=TComponent(S[0]).ComponentIndex;
-      S.Clear;
-    end;
     for I:=0 to Root.ComponentCount-1 do
     begin
-      if Step=0 then Idx:=I
-      else Idx:=(Start+Step*(I+1)+Root.ComponentCount) mod Root.ComponentCount;
-      C:=Root.Components[Idx];
-      if not Selectable(C) then Continue;
-      S.Add(C);
-      if Step<>0 then Break;
+      C:=Root.Components[I];
+      if Selectable(C) then S.Add(C);
     end;
     if S.Count=0 then S.Add(Root);
     SetDesignerSelection(S);
@@ -417,7 +403,7 @@ end;
 procedure TManager.SelectAllOnForm(Sender: TObject);
 begin
   if (Sender is TIDEMenuItem) and (TrayWindow<>nil) and (TrayWindow.Designer<>nil) then
-    TrayWindow.SelectControls(0);
+    TrayWindow.SelectControls;
 end;
 
 procedure TManager.ToggleOnForm(Sender: TObject);
@@ -678,11 +664,6 @@ begin
     if csDesigning in TControl(Sender).ComponentState then
     begin
       WantFilter:=False;
-      if (TLMKey(Msg).CharCode=VK_TAB) or (TLMKey(Msg).CharCode=VK_A) then
-      begin
-        KeyDown(Sender,TLMKey(Msg).CharCode,GetKeyShiftState);
-        if TLMKey(Msg).CharCode=0 then Msg.Result:=1;
-      end;
       Exit;
     end;
   end
@@ -720,79 +701,15 @@ begin
 end;
 
 procedure TManager.KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
-var ID: Integer;
+var Commit: Boolean;
 begin
-  if Application.ModalLevel>0 then Exit;
-  if (TrayWindow=nil) or not TrayWindow.TrayShowing or
-     (TrayWindow.Designer=nil) then Exit;
-  if Sender=TrayWindow.NameEdit then
-  begin
-    if (Key=VK_ESCAPE) or (Key=VK_RETURN) then
-    begin
-      ID:=Key;
-      Key:=0;
-      TrayWindow.FinishRename(ID=VK_RETURN);
-      if TrayWindow.Scroll.CanFocus then TrayWindow.Scroll.SetFocus;
-    end;
-    Exit;
-  end;
-  if (Sender<>TrayWindow.Scroll) and (Sender<>TrayWindow) then
-  begin
-    if Opt.Icons or not (Sender is TControl) or
-       not TrayWindow.OnCanvas(TControl(Sender)) then Exit;
-    if (Key=VK_TAB) and ((Shift=[]) or (Shift=[ssShift])) then
-    begin
-      Key:=0;
-      TrayWindow.SelectControls(IfThen(ssShift in Shift,-1,1));
-    end
-    else if (Key=VK_A) and (Shift=[ssCtrl]) then
-    begin
-      Key:=0;
-      TrayWindow.SelectControls(0);
-    end;
-    Exit;
-  end;
-  if ((Key=VK_F10) and (Shift=[ssShift])) or (Key=VK_APPS) then
-  begin
-    Key:=0;
-    TrayWindow.ShowKeyboardMenu;
-    Exit;
-  end;
-  ID:=0;
-  if Shift=[ssCtrl] then
-    case Key of
-      VK_A: ID:=cmdAll;
-      VK_H: ID:=cmdIcons;
-      VK_C: ID:=cmdCopy;
-      VK_X: ID:=cmdCut;
-      VK_V: ID:=cmdPaste;
-    end
-  else if (Shift=[]) or (Shift=[ssShift]) then
-    case Key of
-      VK_HOME,VK_END,VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN:
-        begin
-          TrayWindow.Navigate(Key,Shift);
-          Key:=0;
-        end;
-      VK_ESCAPE:
-        begin
-          if TrayWindow.Selecting then
-          begin
-            TrayWindow.Selecting:=False;
-            TrayWindow.Surface.Invalidate;
-          end
-          else TrayWindow.SelectItem(-1,[]);
-          Key:=0;
-        end;
-      VK_DELETE: ID:=cmdDelete;
-      VK_RETURN: ID:=cmdEdit;
-      VK_F2: ID:=cmdRename;
-    end;
-  if ID<>0 then
-  begin
-    Key:=0;
-    TrayWindow.Command(ID);
-  end;
+  if (Application.ModalLevel>0) or (TrayWindow=nil) or
+     (Sender<>TrayWindow.NameEdit) then Exit;
+  if (Key<>VK_ESCAPE) and (Key<>VK_RETURN) then Exit;
+  Commit:=Key=VK_RETURN;
+  Key:=0;
+  TrayWindow.FinishRename(Commit);
+  if TrayWindow.Scroll.CanFocus then TrayWindow.Scroll.SetFocus;
 end;
 
 procedure TTrayWindow.MoveMarquee(X,Y: Integer);
@@ -1945,25 +1862,6 @@ begin
   Result:=-1;
 end;
 
-procedure TTrayWindow.Navigate(Key: Word; Shift: TShiftState);
-var I,Target: Integer;
-begin
-  RefreshItems;
-  if Length(Entries)=0 then Exit;
-  I:=FocusIndex;
-  Target:=I;
-  if (I<0) or (I>High(Entries)) then Target:=IfThen(Key=VK_END,High(Entries),0)
-  else case Key of
-    VK_HOME: Target:=0;
-    VK_END: Target:=High(Entries);
-    VK_LEFT: Target:=Max(0,I-1);
-    VK_RIGHT: Target:=Min(High(Entries),I+1);
-    VK_UP,VK_DOWN: Target:=NextRow(Entries,I,Key=VK_DOWN);
-  end;
-  SelectItem(Target,Shift);
-  Reveal(Target);
-end;
-
 function TTrayWindow.ColumnAt(X: Integer): Integer;
 var I,N: Integer;
 begin
@@ -2226,22 +2124,6 @@ begin
   Command(TMenuItem(Sender).Tag);
 end;
 
-procedure TTrayWindow.ShowKeyboardMenu;
-var P: TPoint;
-    I: Integer;
-begin
-  RefreshItems;
-  I:=FocusIndex;
-  ItemMenu:=(I>=0) and (I<Length(Entries)) and Entries[I].Selected and Scroll.Showing;
-  if ItemMenu then
-  begin
-    Reveal(I);
-    P:=Surface.ClientToScreen(Point(Entries[I].Box.Left+Px(8),Entries[I].Box.Bottom));
-  end
-  else P:=Scroll.ClientToScreen(Point(Px(8),Px(8)));
-  TrayMenu.PopUp(P.X,P.Y);
-end;
-
 procedure TTrayWindow.BuildMenu(Sender: TObject);
 var Root,Options,M: TMenuItem;
     C: TComponent;
@@ -2250,12 +2132,11 @@ var Root,Options,M: TMenuItem;
     D: TComponentEditorDesigner;
     CanEdit,CanChange: Boolean;
   function Add(ParentItem: TMenuItem; const Caption: string; ID: Integer;
-    Key: TShortCut=0; Enabled: Boolean=True): TMenuItem;
+    Enabled: Boolean=True): TMenuItem;
   begin
     Result:=TMenuItem.Create(TrayMenu);
     Result.Caption:=Caption;
     Result.Tag:=ID;
-    Result.ShortCut:=Key;
     Result.Enabled:=Enabled;
     if ID>0 then Result.OnClick:=@MenuClick;
     ParentItem.Add(Result);
@@ -2303,21 +2184,21 @@ begin
           M:=Add(Root,Editor.GetVerb(I),cmdVerb+I);
           Editor.PrepareItem(I,M);
         end;
-      if Root.Count=0 then Add(Root,'Edit',cmdEdit,ShortCut(VK_RETURN,[]));
+      if Root.Count=0 then Add(Root,'Edit',cmdEdit);
       if (Root.Count=1) and (Editor is TDefaultComponentEditor) then
         Root.Items[0].Default:=True;
-      Add(Root,'Rename...',cmdRename,ShortCut(VK_F2,[]));
+      Add(Root,'Rename...',cmdRename);
       Add(Root,'-',0);
     end;
 
     if CanChange then
     begin
-      Add(Root,'Cut',cmdCut,ShortCut(VK_X,[ssCtrl]),D.CanCopy);
-      Add(Root,'Copy',cmdCopy,ShortCut(VK_C,[ssCtrl]),D.CanCopy);
+      Add(Root,'Cut',cmdCut,D.CanCopy);
+      Add(Root,'Copy',cmdCopy,D.CanCopy);
     end;
-    Add(Root,'Paste',cmdPaste,ShortCut(VK_V,[ssCtrl]),D.CanPaste);
-    if CanChange then Add(Root,'Delete',cmdDelete,ShortCut(VK_DELETE,[]));
-    Add(Root,'Select All',cmdAll,ShortCut(VK_A,[ssCtrl]),Length(Entries)>0);
+    Add(Root,'Paste',cmdPaste,D.CanPaste);
+    if CanChange then Add(Root,'Delete',cmdDelete);
+    Add(Root,'Select All',cmdAll,Length(Entries)>0);
     Add(Root,'-',0);
 
     if CanChange then Options:=Add(Root,'Component Tray',0);
@@ -2330,7 +2211,7 @@ begin
   Add(Options,'Full-Width Search Box',cmdSearchWide).Checked:=Opt.SearchWidth=0;
   Add(Options,'Search Box on Right',cmdSearchSide).Checked:=Opt.SearchRight;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
-  Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
+  Add(Options,'Show Icons on Form',cmdIcons).Checked:=Opt.Icons;
 end;
 
 procedure ShowTrayWindow(Sender: TObject);

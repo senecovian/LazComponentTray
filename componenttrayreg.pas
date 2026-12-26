@@ -129,6 +129,7 @@ type
     procedure FinishRename(Commit: Boolean);
     procedure NameExit(Sender: TObject);
     procedure SurfaceLeave(Sender: TObject);
+    procedure SetHot(Index: Integer);
     procedure FocusChanged(Sender: TObject);
     procedure FormResize(Sender: TObject);
     procedure AttachToDesigner(AParent: TWinControl);
@@ -1208,6 +1209,7 @@ begin
   Selecting:=False;
   ItemMenu:=False;
   CancelDrag;
+  Application.CancelHint;
   if Manager<>nil then
   begin
     Manager.FilterHost:=Self;
@@ -1284,7 +1286,11 @@ begin
       if not ItemDrag then
         ItemDrag:=(Abs(X-PressPoint.X)>Mouse.DragThreshold) or
           (Abs(Y-PressPoint.Y)>Mouse.DragThreshold);
-      if ItemDrag then DragTo(X,Y);
+      if ItemDrag then
+      begin
+        SetHot(-1);
+        DragTo(X,Y);
+      end;
       Exit;
     end;
   end;
@@ -1293,13 +1299,7 @@ begin
     if Sender=Surface then
     begin
       N:=ItemAt(X,Y);
-      if N<>Hot then
-      begin
-        Hot:=N;
-        if Hot>=0 then Surface.Hint:=Entries[Hot].Data[0]+' ('+Entries[Hot].Data[1]+')'
-        else Surface.Hint:='';
-        Surface.Invalidate;
-      end;
+      SetHot(N);
       if (Opt.View=2) and (Y<HeaderSize) and (ColumnAt(X)>=0) then Surface.Cursor:=crHSplit
       else Surface.Cursor:=crDefault;
     end;
@@ -1438,9 +1438,17 @@ end;
 
 procedure TTrayWindow.SurfaceLeave(Sender: TObject);
 begin
-  if (Sender<>Surface) or (Hot<0) then Exit;
-  Hot:=-1;
-  Surface.Invalidate;
+  if Sender=Surface then SetHot(-1);
+end;
+
+procedure TTrayWindow.SetHot(Index: Integer);
+begin
+  if (Index=Hot) or (Surface=nil) then Exit;
+  Hot:=Index;
+  if Hot>=0 then Surface.Hint:=Entries[Hot].Data[0]+' ('+Entries[Hot].Data[1]+')'
+  else Surface.Hint:='';
+  Application.CancelHint;
+  if not (csDestroying in ComponentState) then Surface.Invalidate;
 end;
 
 procedure TTrayWindow.FocusChanged(Sender: TObject);
@@ -1630,7 +1638,7 @@ begin
   Dirty:=False;
   Selecting:=False;
   ItemMenu:=False;
-  Hot:=-1;
+  SetHot(-1);
   FocusIndex:=-1;
   RevealIndex:=-1;
   Marquee:=Rect(0,0,0,0);
@@ -1834,7 +1842,7 @@ begin
   SortEntries(Entries,Opt.Group,Opt.Sort);
   CancelDrag;
   Selecting:=False;
-  Hot:=-1;
+  SetHot(-1);
   FocusIndex:=IndexOfComponent(Entries,FocusedItem);
   if IndexOfComponent(Entries,AnchorComponent)<0 then AnchorComponent:=nil;
   RevealIndex:=-1;

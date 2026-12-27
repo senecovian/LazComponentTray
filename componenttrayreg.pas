@@ -1205,12 +1205,12 @@ end;
 
 function TTrayWindow.SearchSpace: Integer;
 begin
-  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(38));
+  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(22));
 end;
 
 function TTrayWindow.SearchFirst: Integer;
 begin
-  Result:=FoldButton.Left+FoldButton.Width+Px(16);
+  Result:=FoldButton.Left+FoldButton.Width+Px(8);
 end;
 
 procedure TTrayWindow.LayoutSearch;

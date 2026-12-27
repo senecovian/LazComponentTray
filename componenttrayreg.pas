@@ -1212,12 +1212,12 @@ end;
 
 function TTrayWindow.SearchSpace: Integer;
 begin
-  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(22));
+  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(36));
 end;
 
 function TTrayWindow.SearchFirst: Integer;
 begin
-  Result:=FoldButton.Left+FoldButton.Width+Px(8);
+  Result:=FoldButton.Left+FoldButton.Width+Px(15);
 end;
 
 procedure TTrayWindow.LayoutSearch;
@@ -1252,9 +1252,9 @@ begin
   X:=Min(Slack,Px(Opt.SearchOffset));
   if Opt.SearchRight then X:=Slack-X;
   Inc(X,SearchFirst);
-  LeftGrip.SetBounds(X-Px(6),Px(3),Px(5),H);
+  LeftGrip.SetBounds(X-Px(10),Px(3),Px(5),H);
   SearchEdit.SetBounds(X,Px(3),W,H);
-  RightGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
+  RightGrip.SetBounds(X+W+Px(5),Px(3),Px(5),H);
   Paint(LeftGrip,X=SearchFirst);
   Paint(RightGrip,X+W=SearchFirst+SearchSpace);
 end;

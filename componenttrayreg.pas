@@ -12,14 +12,14 @@ uses
   Classes, SysUtils, Types, Math, TypInfo, Forms, Controls, Graphics, ExtCtrls,
   Menus, MenuIntf, StdCtrls, Buttons, LCLType, LMessages, LCLIntf, ActnList,
   ComponentReg, ComponentEditors, FormEditingIntf, PropEdits, IDEImagesIntf,
-  PackageIntf, BaseIDEIntf, EditBtn, ObjectInspector, IDEWindowIntf, LazConfigStorage, SrcEditorIntf, DockedSourcePageControl, TrayModel, IDECommands,
+  PackageIntf, BaseIDEIntf, EditBtn, ObjectInspector, IDEWindowIntf, LazConfigStorage, SrcEditorIntf, ComCtrls, TrayModel, IDECommands,
   LazIDEIntf;
 
 const
   ConfigFile = 'lazcomponenttray.xml';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14;
+  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14; cmdCollapse=15;
   SearchCompact=220; SearchMin=120;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
@@ -27,7 +27,7 @@ type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch: Boolean;
+    Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch, Collapsed, FloatOpen: Boolean;
     TrayHeight: Integer;
     SearchWidth: Integer;
   end;
@@ -82,6 +82,8 @@ type
     EditingComponent: TComponent;
     TrayMenu: TPopupMenu;
     SearchBar: TPanel;
+    Toggle: TSpeedButton;
+    Float: TForm;
     SearchEdit: TTraySearch;
     SearchGrip: TTrayGrip;
     SearchOrigin, SearchStart: Integer;
@@ -138,7 +140,13 @@ type
     procedure SetHot(Index: Integer);
     procedure FocusChanged(Sender: TObject);
     procedure FormResize(Sender: TObject);
-    procedure AttachToDesigner(AParent: TWinControl);
+    procedure AttachToDesigner(Form: TCustomForm; Page: TWinControl);
+    function Floating: Boolean;
+    function Collapsed: Boolean;
+    procedure ApplyShape;
+    procedure PlaceFloat(W,H: Integer);
+    procedure PlaceToggle;
+    procedure ToggleClick(Sender: TObject);
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
@@ -325,30 +333,63 @@ begin
   Result:=TComponentEditorDesigner(D);
 end;
 
-function ActiveFormPage: TSourcePageControl;
+function DockedTarget(out Page: TWinControl): TCustomForm;
 var Source: TSourceEditorInterface;
     C: TWinControl;
+    Sheet: TTabSheet;
+    I: Integer;
 begin
   Result:=nil;
-  if not Opt.Enabled or (SourceEditorManagerIntf=nil) then Exit;
+  Page:=nil;
+  if SourceEditorManagerIntf=nil then Exit;
   Source:=SourceEditorManagerIntf.ActiveEditor;
   if Source=nil then Exit;
   C:=Source.EditorControl;
-  while (C<>nil) and not (C is TSourcePageControl) do C:=C.Parent;
+  while (C<>nil) and not C.ClassNameIs('TSourcePageControl') do C:=C.Parent;
   if (C=nil) or (csDestroying in C.ComponentState) or not C.Showing then Exit;
-  with TSourcePageControl(C) do
-    if FormPageActive and (ActivePage<>nil) and ActivePage.Showing and
-       (DesignForm<>nil) and (DesignForm.Form<>nil) and
-       (Resizer<>nil) and (Resizer.Parent=ActivePage) and
-       ActivePage.IsParentOf(DesignForm.Form) then Result:=TSourcePageControl(C);
+  Sheet:=TPageControl(C).ActivePage;
+  if (Sheet=nil) or not Sheet.Showing then Exit;
+  for I:=0 to Sheet.ControlCount-1 do
+    if Sheet.Controls[I].ClassType=TLabel then Exit;
+  for I:=0 to Screen.CustomFormCount-1 do
+    if (Screen.CustomForms[I].Designer<>nil) and
+       Sheet.IsParentOf(Screen.CustomForms[I]) then
+    begin
+      Page:=Sheet;
+      Exit(Screen.CustomForms[I]);
+    end;
+end;
+
+function ActiveTarget(out Page: TWinControl): TCustomForm;
+var F: TCustomForm;
+begin
+  Result:=nil;
+  Page:=nil;
+  if not Opt.Enabled then Exit;
+  Result:=DockedTarget(Page);
+  if Result=nil then
+  begin
+    if (GlobalDesignHook=nil) or (FormEditingHook=nil) or
+       not (GlobalDesignHook.LookupRoot is TComponent) then Exit;
+    F:=FormEditingHook.GetDesignerForm(GlobalDesignHook.LookupRoot);
+    if (F=nil) or (F.Parent<>nil) or not F.Showing or
+       (F.WindowState=wsMinimized) then Exit;
+    Result:=F;
+  end;
+  if ValidDesigner(Result.Designer)=nil then
+  begin
+    Result:=nil;
+    Page:=nil;
+  end;
 end;
 
 function ActiveDesigner: TComponentEditorDesigner;
-var Page: TSourcePageControl;
+var Form: TCustomForm;
+    Page: TWinControl;
 begin
-  Page:=ActiveFormPage;
-  if Page=nil then Exit(nil);
-  Result:=ValidDesigner(Page.DesignForm.Form.Designer);
+  Form:=ActiveTarget(Page);
+  if Form=nil then Exit(nil);
+  Result:=ValidDesigner(Form.Designer);
 end;
 
 function TTrayVisibility.DrawNonVisualComponents(ALookupRoot: TComponent): Boolean;
@@ -373,8 +414,9 @@ begin
   Result:=False;
   if (Host=nil) or (C=nil) then Exit;
   if (C=Host) or Host.IsParentOf(C) then Exit(True);
-  if (Parent=nil) or not (Parent.Parent is TSourcePageControl) then Exit;
-  P:=TSourcePageControl(Parent.Parent).Resizer;
+  if (Parent=nil) or Floating then Exit;
+  P:=Host.Parent;
+  while (P<>nil) and (P.Parent<>Parent) do P:=P.Parent;
   Result:=(P<>nil) and ((C=P) or P.IsParentOf(C));
 end;
 
@@ -506,6 +548,8 @@ begin
     Flag('SearchRight',Opt.SearchRight);
     Flag('LockSort',Opt.LockSort);
     Flag('ShowSearch',Opt.ShowSearch);
+    Flag('Collapsed',Opt.Collapsed);
+    Flag('FloatOpen',Opt.FloatOpen);
     Number('SearchWidth',Opt.SearchWidth,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
@@ -652,7 +696,7 @@ end;
 procedure TManager.Tick(Sender: TObject);
 var D: TComponentEditorDesigner;
     P: TWinControl;
-    Page: TSourcePageControl;
+    Form: TCustomForm;
 begin
   if (Sender<>Timer) or Busy or Application.Terminated or
      (ActivePopupMenu<>nil) or (FormEditingHook=nil) or
@@ -661,14 +705,11 @@ begin
   ConnectHook;
   Busy:=True;
   try
-    Page:=ActiveFormPage;
-    P:=nil;
-    if (Page<>nil) and (ValidDesigner(Page.DesignForm.Form.Designer)<>nil) then
-      P:=Page.ActivePage;
-    if (P<>nil) and (TrayWindow=nil) then TrayWindow:=TTrayWindow.Create(Self);
+    Form:=ActiveTarget(P);
+    if (Form<>nil) and (TrayWindow=nil) then TrayWindow:=TTrayWindow.Create(Self);
     if TrayWindow<>nil then
     begin
-      TrayWindow.AttachToDesigner(P);
+      TrayWindow.AttachToDesigner(Form,P);
       TrayWindow.Sync;
     end;
     if (Pending<>nil) and (TrayWindow<>nil) and TrayWindow.TrayShowing then
@@ -1415,40 +1456,159 @@ begin
   if not InLayout and not (csDestroying in ComponentState) then Arrange;
 end;
 
-procedure TTrayWindow.AttachToDesigner(AParent: TWinControl);
+procedure TTrayWindow.AttachToDesigner(Form: TCustomForm; Page: TWinControl);
+var Target: TWinControl;
+    Previous: TCustomForm;
 begin
-  if Parent=AParent then
+  Target:=Page;
+  if (Form<>nil) and (Page=nil) then
   begin
-    if Parent=nil then
+    if Float=nil then
     begin
-      if Host<>nil then ReleaseDesigner;
-      Hide;
-    end
-    else if not ResizingTray then SetTrayHeight(Px(Opt.TrayHeight));
+      Float:=TForm.CreateNew(Owner);
+      Float.BorderStyle:=bsNone;
+      Float.ShowInTaskBar:=stNever;
+      Float.PopupMode:=pmExplicit;
+      Float.Position:=poDesigned;
+    end;
+    Target:=Float;
+  end;
+  if (Float<>nil) and (Target<>Float) then Float.Hide;
+  if Parent<>Target then
+  begin
+    ReleaseDesigner;
+    Manager.DropPending:=False;
+    Hide;
+    ResizingTray:=False;
+    Splitter.MouseCapture:=False;
+    Parent:=Target;
+  end;
+  if Target=nil then
+  begin
+    if Host<>nil then ReleaseDesigner;
+    Hide;
     Exit;
   end;
-  ReleaseDesigner;
-  Manager.DropPending:=False;
-  Hide;
-  ResizingTray:=False;
-  Splitter.MouseCapture:=False;
-  Parent:=AParent;
-  if AParent<>nil then
+  if Target=Float then
   begin
-    Align:=alBottom;
-    SetTrayHeight(Px(Opt.TrayHeight));
-    Splitter.Height:=Px(8);
-    Splitter.BringToFront;
-    Show;
+    if Float.PopupParent<>Form then
+    begin
+      Float.Hide;
+      Float.PopupParent:=Form;
+    end;
+  end;
+  if not ResizingTray then ApplyShape;
+  Show;
+  if (Target=Float) and not Float.Visible then
+  begin
+    Previous:=Screen.ActiveCustomForm;
+    Float.Show;
+    if (Previous<>nil) and Previous.CanFocus then Previous.SetFocus;
   end;
 end;
 
-procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
-var Lowest: Integer;
+function TTrayWindow.Floating: Boolean;
+begin
+  Result:=(Float<>nil) and (Parent=Float);
+end;
+
+function TTrayWindow.Collapsed: Boolean;
+begin
+  if Floating then Result:=not Opt.FloatOpen
+  else Result:=Opt.Collapsed;
+end;
+
+procedure TTrayWindow.ApplyShape;
+var W,H: Integer;
 begin
   if Parent=nil then Exit;
+  if Collapsed then
+  begin
+    W:=Px(64);
+    H:=Px(34);
+    Splitter.Hide;
+    SearchBar.Hide;
+    Scroll.Hide;
+    NameEdit.Hide;
+    if Floating then
+    begin
+      Align:=alClient;
+      PlaceFloat(W,H);
+    end
+    else
+    begin
+      Align:=alNone;
+      SetBounds(Px(4),Parent.ClientHeight-H-Px(4),W,H);
+      Anchors:=[akLeft,akBottom];
+      BringToFront;
+    end;
+  end
+  else
+  begin
+    if not Splitter.Visible then
+    begin
+      Splitter.Show;
+      Splitter.Top:=0;
+      Scroll.Show;
+      Dirty:=True;
+    end;
+    if Floating then Align:=alClient
+    else Align:=alBottom;
+    SetTrayHeight(Px(Opt.TrayHeight));
+  end;
+  PlaceToggle;
+end;
+
+procedure TTrayWindow.PlaceFloat(W,H: Integer);
+var Form: TCustomForm;
+    P: TPoint;
+begin
+  Form:=Float.PopupParent;
+  if Form=nil then Exit;
+  P:=Form.ClientToScreen(Point(0,Form.ClientHeight));
+  if (Float.Left<>P.X) or (Float.Top<>P.Y-H) or (Float.Width<>W) or (Float.Height<>H) then
+    Float.SetBounds(P.X,P.Y-H,W,H);
+end;
+
+procedure TTrayWindow.PlaceToggle;
+begin
+  if Collapsed then
+  begin
+    Toggle.Images:=IDEImages.Images_24;
+    Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
+    Toggle.Caption:=IntToStr(Length(Entries));
+    Toggle.Hint:='Show components';
+    Toggle.Flat:=False;
+    Toggle.SetBounds(0,0,ClientWidth,ClientHeight);
+  end
+  else
+  begin
+    Toggle.Images:=nil;
+    Toggle.Caption:=#$E2#$96#$BE;
+    Toggle.Hint:='Collapse to icon';
+    Toggle.Flat:=True;
+    Toggle.SetBounds(ClientWidth-Px(22),Splitter.Height+Px(2),Px(20),Px(20));
+  end;
+  Toggle.BringToFront;
+end;
+
+procedure TTrayWindow.ToggleClick(Sender: TObject);
+begin
+  if Sender=Toggle then Command(cmdCollapse);
+end;
+
+procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
+var Lowest,Highest: Integer;
+begin
+  if (Parent=nil) or Collapsed then Exit;
   Lowest:=Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0)+Px(30);
-  Height:=EnsureRange(AHeight,Lowest,Max(Lowest,Parent.ClientHeight-Px(80)));
+  if Floating then
+  begin
+    Highest:=Max(Lowest,Screen.Height*2 div 3);
+    if Float.PopupParent<>nil then
+      PlaceFloat(Max(Px(360),Float.PopupParent.ClientWidth),EnsureRange(AHeight,Lowest,Highest));
+  end
+  else Height:=EnsureRange(AHeight,Lowest,Max(Lowest,Parent.ClientHeight-Px(80)));
 end;
 
 procedure TTrayWindow.SplitterDown(Sender: TObject; Button: TMouseButton;
@@ -1589,6 +1749,11 @@ begin
   SearchBar.ParentColor:=False;
   SearchBar.PopupMenu:=TrayMenu;
   SearchBar.OnMouseDown:=@PaneMouseDown;
+  Toggle:=TSpeedButton.Create(Self);
+  Toggle.Parent:=Self;
+  Toggle.ShowHint:=True;
+  Toggle.PopupMenu:=TrayMenu;
+  Toggle.OnClick:=@ToggleClick;
   SearchEdit:=TTraySearch.Create(Self);
   SearchEdit.Parent:=SearchBar;
   SearchEdit.CharCase:=ecNormal;
@@ -1723,7 +1888,8 @@ end;
 
 function TTrayWindow.TrayShowing: Boolean;
 var C: TControl;
-    Page: TSourcePageControl;
+    Form: TCustomForm;
+    Page: TWinControl;
 begin
   Result:=False;
   if csDestroying in ComponentState then Exit;
@@ -1736,8 +1902,10 @@ begin
     C:=C.Parent;
   end;
   if not Showing or (Parent=nil) then Exit;
-  Page:=ActiveFormPage;
-  Result:=(Page<>nil) and (Page.ActivePage=Parent);
+  Form:=ActiveTarget(Page);
+  if Form=nil then Exit;
+  if Page<>nil then Result:=Page=Parent
+  else Result:=Floating and (Float.PopupParent=Form);
 end;
 
 procedure TTrayWindow.Sync;
@@ -1793,6 +1961,7 @@ begin
     end;
   end;
   RefreshItems;
+  if Collapsed then PlaceToggle;
   if (LastWidth<>ClientWidth) or (LastHeight<>ClientHeight) or
      (LastPPI<>Px(96)) then Arrange;
   if RevealIndex>=0 then
@@ -1809,7 +1978,13 @@ var
 begin
   if InLayout or (csDestroying in ComponentState) or
      (Scroll=nil) or (Surface=nil) then Exit;
+  if Collapsed then
+  begin
+    PlaceToggle;
+    Exit;
+  end;
   LayoutSearch;
+  PlaceToggle;
   InLayout:=True;
   DisableAlign;
   try
@@ -2287,6 +2462,15 @@ begin
         if Opt.SearchWidth=0 then Opt.SearchWidth:=SearchCompact;
       end;
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
+    cmdCollapse:
+      begin
+        if Floating then Opt.FloatOpen:=not Opt.FloatOpen
+        else Opt.Collapsed:=not Opt.Collapsed;
+        if EditingComponent<>nil then FinishRename(False);
+        CancelDrag;
+        SearchEdit.Text:='';
+        ApplyShape;
+      end;
     cmdShowSearch:
       begin
         Opt.ShowSearch:=not Opt.ShowSearch;
@@ -2316,7 +2500,7 @@ begin
   if ID>=cmdIcons then
   begin
     if Manager<>nil then Manager.Changed(Rebuild);
-    if (ID=cmdSearchSide) or (ID=cmdSearchWide) or (ID=cmdShowSearch) then Arrange;
+    if (ID=cmdSearchSide) or (ID=cmdSearchWide) or (ID=cmdShowSearch) or (ID=cmdCollapse) then Arrange;
     if ID=cmdIcons then
     begin
       Sync;
@@ -2435,6 +2619,8 @@ begin
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
   Add(Options,'Lock Sort Order',cmdLockSort).Checked:=Opt.LockSort;
   Add(Options,'-',0);
+  if TrayWindow<>nil then
+    Add(Options,'Collapse to Icon',cmdCollapse).Checked:=TrayWindow.Collapsed;
   Add(Options,'Show Search Box',cmdShowSearch).Checked:=Opt.ShowSearch;
   if Opt.ShowSearch then
   begin

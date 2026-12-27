@@ -8,7 +8,7 @@ Selecting a component in the tray also selects it in the Object Inspector.
 
 ## Installation
 
-Requires Lazarus trunk with the bundled `DockedFormEditor` package enabled.
+Requires Lazarus trunk. Works with the docked and the undocked form designer.
 
 1. Open `lazcomponenttray.lpk` in Lazarus.
 2. Select **Use > Install** and rebuild the IDE.
@@ -22,6 +22,7 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 
 The tray supports:
 
+- Collapsing to a single icon in the corner of the form, with the button at its top right or **Collapse to Icon** in the context menu. With an undocked designer the tray floats over the form and starts collapsed.
 - Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Show Search Box** in the context menu to turn searching off.
 - Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.
@@ -56,7 +57,7 @@ Sorting, grouping and resizing have no effect on component positions on the form
 
 ## Settings
 
-The tray remembers its height, visibility, search box visibility, width and side, and the sort lock between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
+The tray remembers its height, visibility, search box visibility, width and side, the sort lock and the collapsed state between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
 
 ## License
 

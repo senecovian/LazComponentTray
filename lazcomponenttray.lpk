@@ -21,12 +21,11 @@
       </Item1>
       <Item2><Filename Value="traymodel.pas"/><UnitName Value="TrayModel"/></Item2>
     </Files>
-    <RequiredPkgs Count="5">
+    <RequiredPkgs Count="4">
       <Item1><PackageName Value="IDEIntf"/></Item1>
       <Item2><PackageName Value="BuildIntf"/></Item2>
       <Item3><PackageName Value="LCL"/></Item3>
       <Item4><PackageName Value="LazUtils"/></Item4>
-      <Item5><PackageName Value="DockedFormEditor"/></Item5>
     </RequiredPkgs>
     <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
   </Package>

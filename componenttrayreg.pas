@@ -1231,9 +1231,17 @@ begin
 end;
 
 function TTrayWindow.MenuWidth: Integer;
+var Measure: TBitmap;
 begin
-  Canvas.Font:=Font;
-  Result:=Canvas.TextWidth(MenuButton.Caption)+Px(30);
+  Measure:=TBitmap.Create;
+  try
+    Measure.SetSize(1,1);
+    Measure.Canvas.Font.Assign(Font);
+    Measure.Canvas.Font.PixelsPerInch:=Px(96);
+    Result:=Measure.Canvas.TextWidth(MenuButton.Caption)+Px(30);
+  finally
+    Measure.Free;
+  end;
 end;
 
 procedure TTrayWindow.PlaceTools;

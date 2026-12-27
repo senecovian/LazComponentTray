@@ -872,6 +872,13 @@ begin
     end;
     Exit;
   end;
+  if (Key=VK_A) and (Shift=[ssCtrl]) and (Sender is TControl) and
+     TrayWindow.SearchEdit.IsParentOf(TControl(Sender)) then
+  begin
+    Key:=0;
+    TrayWindow.SearchEdit.SelectAll;
+    Exit;
+  end;
   if (Sender<>TrayWindow.Scroll) and (Sender<>TrayWindow) then
   begin
     if Opt.Icons or not (Sender is TControl) or

@@ -1629,8 +1629,8 @@ begin
   end
   else if Collapsed then
   begin
-    W:=Px(84);
-    H:=Px(44);
+    W:=Px(64);
+    H:=Px(34);
     Splitter.Hide;
     SearchBar.Hide;
     Scroll.Hide;
@@ -1848,7 +1848,6 @@ begin
   Toggle.OnClick:=@ToggleClick;
   Toggle.Images:=IDEImages.Images_24;
   Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
-  Toggle.ImageWidth:=28;
   Toggle.Hint:='Show components';
   Toggle.Visible:=False;
   Tools:=TPanel.Create(Self);

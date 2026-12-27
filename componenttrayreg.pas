@@ -1215,6 +1215,21 @@ end;
 
 procedure TTrayWindow.LayoutSearch;
 var W,H,X,Slack: Integer;
+
+  procedure Paint(Grip: TTrayGrip; Touching: Boolean);
+  begin
+    if Touching then
+    begin
+      Grip.BevelOuter:=bvRaised;
+      Grip.Color:=clBtnFace;
+    end
+    else
+    begin
+      Grip.BevelOuter:=bvNone;
+      Grip.Color:=clWindow;
+    end;
+  end;
+
 begin
   if not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
   SearchBar.Show;
@@ -1233,6 +1248,8 @@ begin
   LeftGrip.SetBounds(X-Px(6),Px(3),Px(5),H);
   SearchEdit.SetBounds(X,Px(3),W,H);
   RightGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
+  Paint(LeftGrip,X=SearchFirst);
+  Paint(RightGrip,X+W=SearchFirst+SearchSpace);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;

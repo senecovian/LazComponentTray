@@ -19,7 +19,7 @@ const
   ConfigFile = 'lazcomponenttray.xml';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14; cmdCollapse=15;
+  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14; cmdCollapse=15; cmdStartCollapsed=16;
   SearchCompact=220; SearchMin=120;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
@@ -27,7 +27,7 @@ type
   TOptions = record
     View, Group, Sort: Integer;
     Col: array[0..4] of Integer;
-    Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch, Collapsed, FloatOpen: Boolean;
+    Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch, Collapsed, StartCollapsed: Boolean;
     TrayHeight: Integer;
     SearchWidth: Integer;
   end;
@@ -83,6 +83,8 @@ type
     TrayMenu: TPopupMenu;
     SearchBar: TPanel;
     Toggle: TSpeedButton;
+    Tools: TPanel;
+    MenuButton, FoldButton: TSpeedButton;
     Float: TForm;
     SearchEdit: TTraySearch;
     SearchGrip: TTrayGrip;
@@ -91,7 +93,7 @@ type
     SearchForm: Pointer;
     PressIndex, DropAt: Integer;
     PressPoint: TPoint;
-    ItemDrag, CollapseOnUp: Boolean;
+    ItemDrag, CollapseOnUp, Vacant: Boolean;
     Editor: TBaseComponentEditor;
     Entries: TEntries;
     Members: array of record
@@ -143,10 +145,14 @@ type
     procedure AttachToDesigner(Form: TCustomForm; Page: TWinControl);
     function Floating: Boolean;
     function Collapsed: Boolean;
+    function HasComponents: Boolean;
     procedure ApplyShape;
     procedure PlaceFloat(W,H: Integer);
     procedure PlaceToggle;
     procedure ToggleClick(Sender: TObject);
+    procedure MenuButtonClick(Sender: TObject);
+    function ToolsWidth: Integer;
+    procedure PlaceTools;
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
     function Px(N: Integer): Integer;
@@ -392,6 +398,13 @@ begin
   Result:=ValidDesigner(Form.Designer);
 end;
 
+function Listable(C: TComponent): Boolean;
+begin
+  Result:=not ((C is TControl) or (C is TMenuItem) or (C is TBasicAction) or
+    (C.Name='') or (csSubComponent in C.ComponentStyle) or
+    (csDestroying in C.ComponentState) or C.HasParent);
+end;
+
 function TTrayVisibility.DrawNonVisualComponents(ALookupRoot: TComponent): Boolean;
 var
   Root: TComponent;
@@ -549,7 +562,7 @@ begin
     Flag('LockSort',Opt.LockSort);
     Flag('ShowSearch',Opt.ShowSearch);
     Flag('Collapsed',Opt.Collapsed);
-    Flag('FloatOpen',Opt.FloatOpen);
+    Flag('StartCollapsed',Opt.StartCollapsed);
     Number('SearchWidth',Opt.SearchWidth,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
@@ -1185,7 +1198,7 @@ end;
 
 function TTrayWindow.SearchSpace: Integer;
 begin
-  Result:=Max(1,ClientWidth-Px(12));
+  Result:=Max(1,ClientWidth-Px(18)-ToolsWidth);
 end;
 
 procedure TTrayWindow.LayoutSearch;
@@ -1208,6 +1221,50 @@ begin
     SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
   end;
   SearchEdit.SetBounds(X,Px(3),W,H);
+  PlaceTools;
+end;
+
+function TTrayWindow.ToolsWidth: Integer;
+begin
+  Result:=SearchEdit.Height*2+Px(2);
+end;
+
+procedure TTrayWindow.PlaceTools;
+var S,X,Y: Integer;
+begin
+  S:=SearchEdit.Height;
+  if Opt.ShowSearch then
+  begin
+    Tools.Parent:=SearchBar;
+    Y:=Px(3);
+  end
+  else
+  begin
+    Tools.Parent:=Self;
+    Y:=Splitter.Height+Px(2);
+  end;
+  if Opt.SearchRight then X:=Px(3)
+  else
+  begin
+    X:=ClientWidth-ToolsWidth-Px(3);
+    if not Opt.ShowSearch and Scroll.VertScrollBar.IsScrollBarVisible then
+      Dec(X,GetSystemMetrics(SM_CXVSCROLL));
+  end;
+  Tools.SetBounds(X,Y,ToolsWidth,S);
+  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,S+Px(2)),0,S,S);
+  MenuButton.SetBounds(IfThen(Opt.SearchRight,S+Px(2),0),0,S,S);
+  Tools.Show;
+  Tools.BringToFront;
+end;
+
+procedure TTrayWindow.MenuButtonClick(Sender: TObject);
+var P: TPoint;
+begin
+  if (Sender<>MenuButton) or (Designer=nil) then Exit;
+  ItemMenu:=False;
+  RefreshItems;
+  P:=MenuButton.ClientToScreen(Point(0,MenuButton.Height));
+  TrayMenu.PopUp(P.X,P.Y);
 end;
 
 procedure TTrayWindow.GripDown(Sender: TObject; Button: TMouseButton;
@@ -1303,7 +1360,7 @@ end;
 procedure TTrayWindow.PaneMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X,Y: Integer);
 begin
-  if Sender=SearchBar then ItemMenu:=False;
+  if (Sender=SearchBar) or (Sender=Tools) then ItemMenu:=False;
 end;
 
 procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -1514,15 +1571,44 @@ end;
 
 function TTrayWindow.Collapsed: Boolean;
 begin
-  if Floating then Result:=not Opt.FloatOpen
-  else Result:=Opt.Collapsed;
+  Result:=Opt.Collapsed;
+end;
+
+function TTrayWindow.HasComponents: Boolean;
+var D: TComponentEditorDesigner;
+    I: Integer;
+begin
+  Result:=False;
+  D:=Designer;
+  if D=nil then Exit;
+  for I:=0 to D.LookupRoot.ComponentCount-1 do
+    if Listable(D.LookupRoot.Components[I]) then Exit(True);
 end;
 
 procedure TTrayWindow.ApplyShape;
 var W,H: Integer;
 begin
   if Parent=nil then Exit;
-  if Collapsed then
+  if Vacant then
+  begin
+    Splitter.Hide;
+    SearchBar.Hide;
+    Scroll.Hide;
+    NameEdit.Hide;
+    Tools.Hide;
+    Toggle.Hide;
+    if Floating then
+    begin
+      Align:=alClient;
+      PlaceFloat(0,0);
+    end
+    else
+    begin
+      Align:=alNone;
+      SetBounds(0,0,0,0);
+    end;
+  end
+  else if Collapsed then
   begin
     W:=Px(64);
     H:=Px(34);
@@ -1530,6 +1616,7 @@ begin
     SearchBar.Hide;
     Scroll.Hide;
     NameEdit.Hide;
+    Tools.Hide;
     if Floating then
     begin
       Align:=alClient;
@@ -1572,35 +1659,21 @@ end;
 
 procedure TTrayWindow.PlaceToggle;
 begin
-  if Collapsed then
-  begin
-    Toggle.Images:=IDEImages.Images_24;
-    Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
-    Toggle.Caption:=IntToStr(Length(Entries));
-    Toggle.Hint:='Show components';
-    Toggle.Flat:=False;
-    Toggle.SetBounds(0,0,ClientWidth,ClientHeight);
-  end
-  else
-  begin
-    Toggle.Images:=nil;
-    Toggle.Caption:=#$E2#$96#$BE;
-    Toggle.Hint:='Collapse to icon';
-    Toggle.Flat:=True;
-    Toggle.SetBounds(ClientWidth-Px(22),Splitter.Height+Px(2),Px(20),Px(20));
-  end;
-  Toggle.BringToFront;
+  Toggle.Visible:=Collapsed and not Vacant;
+  if not Toggle.Visible then Exit;
+  Toggle.Caption:=IntToStr(Length(Entries));
+  Toggle.SetBounds(0,0,ClientWidth,ClientHeight);
 end;
 
 procedure TTrayWindow.ToggleClick(Sender: TObject);
 begin
-  if Sender=Toggle then Command(cmdCollapse);
+  if (Sender=Toggle) or (Sender=FoldButton) then Command(cmdCollapse);
 end;
 
 procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
 var Lowest,Highest: Integer;
 begin
-  if (Parent=nil) or Collapsed then Exit;
+  if (Parent=nil) or Vacant or Collapsed then Exit;
   Lowest:=Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0)+Px(30);
   if Floating then
   begin
@@ -1754,6 +1827,33 @@ begin
   Toggle.ShowHint:=True;
   Toggle.PopupMenu:=TrayMenu;
   Toggle.OnClick:=@ToggleClick;
+  Toggle.Images:=IDEImages.Images_24;
+  Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
+  Toggle.Hint:='Show components';
+  Toggle.Visible:=False;
+  Tools:=TPanel.Create(Self);
+  Tools.Parent:=SearchBar;
+  Tools.BevelOuter:=bvNone;
+  Tools.Caption:='';
+  Tools.Color:=clWindow;
+  Tools.ParentColor:=False;
+  Tools.PopupMenu:=TrayMenu;
+  Tools.OnMouseDown:=@PaneMouseDown;
+  MenuButton:=TSpeedButton.Create(Self);
+  MenuButton.Parent:=Tools;
+  MenuButton.Flat:=True;
+  MenuButton.Images:=IDEImages.Images_16;
+  MenuButton.ImageIndex:=IDEImages.GetImageIndex('menu_environment_options',16);
+  MenuButton.Hint:='Tray options';
+  MenuButton.ShowHint:=True;
+  MenuButton.OnClick:=@MenuButtonClick;
+  FoldButton:=TSpeedButton.Create(Self);
+  FoldButton.Parent:=Tools;
+  FoldButton.Flat:=True;
+  FoldButton.Caption:=#$E2#$96#$BE;
+  FoldButton.Hint:='Collapse to icon';
+  FoldButton.ShowHint:=True;
+  FoldButton.OnClick:=@ToggleClick;
   SearchEdit:=TTraySearch.Create(Self);
   SearchEdit.Parent:=SearchBar;
   SearchEdit.CharCase:=ecNormal;
@@ -1911,6 +2011,7 @@ end;
 procedure TTrayWindow.Sync;
 var D: TComponentEditorDesigner;
     S: TPersistentSelectionList;
+    Reshape,Empty: Boolean;
 begin
   if not TrayShowing then
   begin
@@ -1931,6 +2032,7 @@ begin
     end;
     Exit;
   end;
+  Reshape:=False;
   if (Host<>D.Form) or not HasOriginalIcons then
   begin
     ReleaseDesigner;
@@ -1943,7 +2045,16 @@ begin
     begin
       SearchForm:=Pointer(D.Form);
       SearchEdit.Text:='';
+      if Opt.StartCollapsed then Opt.Collapsed:=True;
+      Reshape:=True;
     end;
+  end;
+  Empty:=not HasComponents;
+  if Reshape or (Empty<>Vacant) then
+  begin
+    Vacant:=Empty;
+    ApplyShape;
+    LastWidth:=-1;
   end;
   if D.ShowNonVisualComponents<>Opt.Icons then
   begin
@@ -1978,6 +2089,7 @@ var
 begin
   if InLayout or (csDestroying in ComponentState) or
      (Scroll=nil) or (Surface=nil) then Exit;
+  if Vacant then Exit;
   if Collapsed then
   begin
     PlaceToggle;
@@ -2049,10 +2161,8 @@ begin
     C:=Root.Components[I];
     Members[I].Instance:=C;
     Members[I].ComponentName:=C.Name;
-    if (C is TControl) or (C.Name='') or (csSubComponent in C.ComponentStyle)
-       or (csDestroying in C.ComponentState) or C.HasParent then Continue;
+    if not Listable(C) then Continue;
     R:=IDEComponentPalette.FindRegComponent(C.ClassType);
-    if (C is TMenuItem) or (C is TBasicAction) then Continue;
     E:=Default(TEntry);
     E.Comp:=C;
     E.Ordinal:=I;
@@ -2464,13 +2574,13 @@ begin
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
     cmdCollapse:
       begin
-        if Floating then Opt.FloatOpen:=not Opt.FloatOpen
-        else Opt.Collapsed:=not Opt.Collapsed;
+        Opt.Collapsed:=not Opt.Collapsed;
         if EditingComponent<>nil then FinishRename(False);
         CancelDrag;
         SearchEdit.Text:='';
         ApplyShape;
       end;
+    cmdStartCollapsed: Opt.StartCollapsed:=not Opt.StartCollapsed;
     cmdShowSearch:
       begin
         Opt.ShowSearch:=not Opt.ShowSearch;
@@ -2621,6 +2731,7 @@ begin
   Add(Options,'-',0);
   if TrayWindow<>nil then
     Add(Options,'Collapse to Icon',cmdCollapse).Checked:=TrayWindow.Collapsed;
+  Add(Options,'Collapse by Default',cmdStartCollapsed).Checked:=Opt.StartCollapsed;
   Add(Options,'Show Search Box',cmdShowSearch).Checked:=Opt.ShowSearch;
   if Opt.ShowSearch then
   begin

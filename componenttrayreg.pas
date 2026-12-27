@@ -84,7 +84,6 @@ type
     SearchBar: TPanel;
     Toggle: TSpeedButton;
     MenuButton, FoldButton: TSpeedButton;
-    Separator,OptionsSeparator: TBevel;
     Float: TForm;
     Followed: TCustomForm;
     SearchEdit: TTraySearch;
@@ -1234,8 +1233,6 @@ begin
   LeftGrip.SetBounds(X-Px(6),Px(3),Px(5),H);
   SearchEdit.SetBounds(X,Px(3),W,H);
   RightGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
-  Separator.Visible:=Opt.ShowSearch and (X=SearchFirst);
-  OptionsSeparator.Visible:=Opt.ShowSearch and (X+W=SearchFirst+SearchSpace);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1260,8 +1257,6 @@ begin
   F:=ButtonWidth(FoldButton);
   FoldButton.SetBounds(Px(3),Px(3),F,H);
   MenuButton.SetBounds(ClientWidth-M-Px(3),Px(3),M,H);
-  Separator.SetBounds(F+Px(7),Px(6),Px(2),H-Px(6));
-  OptionsSeparator.SetBounds(MenuButton.Left-Px(6),Px(6),Px(2),H-Px(6));
 end;
 
 procedure TTrayWindow.MenuButtonClick(Sender: TObject);
@@ -1338,8 +1333,8 @@ function TTrayWindow.NewGrip: TTrayGrip;
 begin
   Result:=TTrayGrip.Create(Self);
   Result.Parent:=SearchBar;
-  Result.BevelOuter:=bvNone;
-  Result.Color:=clWindow;
+  Result.BevelOuter:=bvRaised;
+  Result.Color:=clBtnFace;
   Result.ParentColor:=False;
   Result.Cursor:=crSizeWE;
   Result.Hint:='Drag to resize, double-click for full width';
@@ -1916,12 +1911,6 @@ begin
   MenuButton.Hint:='Tray options';
   MenuButton.ShowHint:=True;
   MenuButton.OnClick:=@MenuButtonClick;
-  Separator:=TBevel.Create(Self);
-  Separator.Parent:=SearchBar;
-  Separator.Shape:=bsLeftLine;
-  OptionsSeparator:=TBevel.Create(Self);
-  OptionsSeparator.Parent:=SearchBar;
-  OptionsSeparator.Shape:=bsLeftLine;
   FoldButton:=TSpeedButton.Create(Self);
   FoldButton.Parent:=SearchBar;
   FoldButton.Flat:=True;

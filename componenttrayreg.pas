@@ -19,7 +19,7 @@ const
   ConfigFile = 'lazcomponenttray.xml';
   Columns: array[0..4] of string = ('Name','Type','Category','Package','Unit');
   cmdEdit=1; cmdRename=2; cmdDelete=3; cmdCut=4; cmdCopy=5; cmdPaste=6;
-  cmdAll=7; cmdIcons=8; cmdFilter=10; cmdSearchSide=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14; cmdCollapse=15; cmdStartCollapsed=16;
+  cmdAll=7; cmdIcons=8; cmdSearchLeft=9; cmdFilter=10; cmdSearchRight=11; cmdSearchWide=12; cmdLockSort=13; cmdShowSearch=14; cmdCollapse=15; cmdStartCollapsed=16;
   SearchCompact=220; SearchMin=120;
   cmdView=20; cmdGroup=30; cmdSort=50; cmdVerb=100;
 
@@ -29,7 +29,7 @@ type
     Col: array[0..4] of Integer;
     Icons, Filter, Enabled, SearchRight, LockSort, ShowSearch, Collapsed, StartCollapsed: Boolean;
     TrayHeight: Integer;
-    SearchWidth: Integer;
+    SearchWidth, SearchOffset: Integer;
   end;
 
 
@@ -88,8 +88,8 @@ type
     Float: TForm;
     Followed: TCustomForm;
     SearchEdit: TTraySearch;
-    SearchGrip: TTrayGrip;
-    SearchOrigin, SearchStart: Integer;
+    LeftGrip, RightGrip: TTrayGrip;
+    SearchOrigin, SearchStart, SearchStartLeft: Integer;
     ResizingSearch: Boolean;
     SearchForm: Pointer;
     PressIndex, DropAt: Integer;
@@ -116,6 +116,8 @@ type
     procedure SearchChanged(Sender: TObject);
     procedure TypeToSearch(Sender: TObject; var UTF8Key: TUTF8Char);
     function SearchSpace: Integer;
+    function SearchFirst: Integer;
+    function NewGrip: TTrayGrip;
     procedure GripDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
     procedure GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
     procedure GripUp(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -567,6 +569,7 @@ begin
     Flag('Collapsed',Opt.Collapsed);
     Flag('StartCollapsed',Opt.StartCollapsed);
     Number('SearchWidth',Opt.SearchWidth,0,4000);
+    Number('SearchOffset',Opt.SearchOffset,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
   finally
@@ -1203,11 +1206,16 @@ end;
 
 function TTrayWindow.SearchSpace: Integer;
 begin
-  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(32));
+  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(38));
+end;
+
+function TTrayWindow.SearchFirst: Integer;
+begin
+  Result:=FoldButton.Left+FoldButton.Width+Px(16);
 end;
 
 procedure TTrayWindow.LayoutSearch;
-var W,H,L,R,X: Integer;
+var W,H,X,Slack: Integer;
 begin
   if not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
   SearchBar.Show;
@@ -1215,22 +1223,17 @@ begin
   SearchBar.Height:=H+Px(6);
   PlaceTools;
   SearchEdit.Visible:=Opt.ShowSearch;
-  SearchGrip.Visible:=Opt.ShowSearch;
-  L:=FoldButton.Left+FoldButton.Width+Px(10);
-  R:=MenuButton.Left-Px(10);
+  LeftGrip.Visible:=Opt.ShowSearch;
+  RightGrip.Visible:=Opt.ShowSearch;
   if Opt.SearchWidth=0 then W:=SearchSpace
   else W:=Min(SearchSpace,Px(Opt.SearchWidth));
-  if Opt.SearchRight then
-  begin
-    X:=R-W;
-    SearchGrip.SetBounds(X-Px(5),Px(3),Px(5),H);
-  end
-  else
-  begin
-    X:=L;
-    SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
-  end;
+  Slack:=SearchSpace-W;
+  X:=Min(Slack,Px(Opt.SearchOffset));
+  if Opt.SearchRight then X:=Slack-X;
+  Inc(X,SearchFirst);
+  LeftGrip.SetBounds(X-Px(6),Px(3),Px(5),H);
   SearchEdit.SetBounds(X,Px(3),W,H);
+  RightGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1274,41 +1277,73 @@ end;
 procedure TTrayWindow.GripDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X,Y: Integer);
 begin
-  if (Button<>mbLeft) or (Sender<>SearchGrip) then Exit;
+  if (Button<>mbLeft) or ((Sender<>LeftGrip) and (Sender<>RightGrip)) then Exit;
   SearchOrigin:=Mouse.CursorPos.X;
   SearchStart:=SearchEdit.Width;
+  SearchStartLeft:=SearchEdit.Left;
   ResizingSearch:=True;
-  SearchGrip.MouseCapture:=True;
+  TTrayGrip(Sender).MouseCapture:=True;
 end;
 
 procedure TTrayWindow.GripMove(Sender: TObject; Shift: TShiftState; X,Y: Integer);
-var Delta,W: Integer;
+var Delta,First,Last,A,B,Smallest,Offset: Integer;
 begin
-  if (Sender<>SearchGrip) or not ResizingSearch or not (ssLeft in Shift) then Exit;
+  if ((Sender<>LeftGrip) and (Sender<>RightGrip)) or
+     not ResizingSearch or not (ssLeft in Shift) then Exit;
   Delta:=Mouse.CursorPos.X-SearchOrigin;
-  if Opt.SearchRight then Delta:=-Delta;
   if Delta=0 then Exit;
-  W:=SearchStart+Delta;
-  if W>=SearchSpace then Opt.SearchWidth:=0
-  else Opt.SearchWidth:=Max(SearchMin,MulDiv(W,96,Max(1,Px(96))));
+  First:=SearchFirst;
+  Last:=First+SearchSpace;
+  Smallest:=Min(Px(SearchMin),SearchSpace);
+  A:=SearchStartLeft;
+  B:=A+SearchStart;
+  if Sender=LeftGrip then A:=EnsureRange(A+Delta,First,Max(First,B-Smallest))
+  else B:=EnsureRange(B+Delta,Min(Last,A+Smallest),Last);
+  if B-A>=SearchSpace then
+  begin
+    Opt.SearchWidth:=0;
+    Opt.SearchOffset:=0;
+  end
+  else
+  begin
+    if Opt.SearchRight then Offset:=Last-B else Offset:=A-First;
+    Opt.SearchWidth:=MulDiv(B-A,96,Max(1,Px(96)));
+    Opt.SearchOffset:=MulDiv(Max(0,Offset),96,Max(1,Px(96)));
+  end;
   LayoutSearch;
 end;
 
 procedure TTrayWindow.GripUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X,Y: Integer);
 begin
-  if (Sender<>SearchGrip) or not ResizingSearch then Exit;
+  if ((Sender<>LeftGrip) and (Sender<>RightGrip)) or not ResizingSearch then Exit;
   ResizingSearch:=False;
-  SearchGrip.MouseCapture:=False;
+  TTrayGrip(Sender).MouseCapture:=False;
   if Manager<>nil then Manager.Changed(False);
 end;
 
 procedure TTrayWindow.GripDoubleClick(Sender: TObject);
 begin
-  if Sender<>SearchGrip then Exit;
+  if (Sender<>LeftGrip) and (Sender<>RightGrip) then Exit;
   ResizingSearch:=False;
-  SearchGrip.MouseCapture:=False;
+  TTrayGrip(Sender).MouseCapture:=False;
   Command(cmdSearchWide);
+end;
+
+function TTrayWindow.NewGrip: TTrayGrip;
+begin
+  Result:=TTrayGrip.Create(Self);
+  Result.Parent:=SearchBar;
+  Result.BevelOuter:=bvRaised;
+  Result.Color:=clBtnFace;
+  Result.ParentColor:=False;
+  Result.Cursor:=crSizeWE;
+  Result.Hint:='Drag to resize; double-click for full width';
+  Result.ShowHint:=True;
+  Result.OnMouseDown:=@GripDown;
+  Result.OnMouseMove:=@GripMove;
+  Result.OnMouseUp:=@GripUp;
+  Result.OnDblClick:=@GripDoubleClick;
 end;
 
 procedure TTrayWindow.SearchChanged(Sender: TObject);
@@ -1898,18 +1933,8 @@ begin
   SearchEdit.ShowHint:=True;
   SearchEdit.TextHint:='Search components';
   SearchEdit.OnChange:=@SearchChanged;
-  SearchGrip:=TTrayGrip.Create(Self);
-  SearchGrip.Parent:=SearchBar;
-  SearchGrip.BevelOuter:=bvRaised;
-  SearchGrip.Color:=clBtnFace;
-  SearchGrip.ParentColor:=False;
-  SearchGrip.Cursor:=crSizeWE;
-  SearchGrip.Hint:='Drag to resize; double-click for full width';
-  SearchGrip.ShowHint:=True;
-  SearchGrip.OnMouseDown:=@GripDown;
-  SearchGrip.OnMouseMove:=@GripMove;
-  SearchGrip.OnMouseUp:=@GripUp;
-  SearchGrip.OnDblClick:=@GripDoubleClick;
+  LeftGrip:=NewGrip;
+  RightGrip:=NewGrip;
   Scroll:=TTrayScroll.Create(Self);
   Scroll.Parent:=Self;
   Scroll.Align:=alClient;
@@ -2603,9 +2628,10 @@ begin
           Manager.WantFilter:=Opt.Filter;
         end;
       end;
-    cmdSearchSide:
+    cmdSearchLeft, cmdSearchRight:
       begin
-        Opt.SearchRight:=not Opt.SearchRight;
+        Opt.SearchRight:=ID=cmdSearchRight;
+        Opt.SearchOffset:=0;
       end;
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
     cmdCollapse:
@@ -2626,7 +2652,11 @@ begin
           if Scroll.CanFocus then Scroll.SetFocus;
         end;
       end;
-    cmdSearchWide: Opt.SearchWidth:=IfThen(Opt.SearchWidth=0,SearchCompact,0);
+    cmdSearchWide:
+      begin
+        Opt.SearchWidth:=IfThen(Opt.SearchWidth=0,SearchCompact,0);
+        Opt.SearchOffset:=0;
+      end;
     cmdView..cmdView+2:
       begin
         Opt.View:=ID-cmdView;
@@ -2646,7 +2676,7 @@ begin
   if ID>=cmdIcons then
   begin
     if Manager<>nil then Manager.Changed(Rebuild);
-    if (ID=cmdSearchSide) or (ID=cmdSearchWide) or (ID=cmdShowSearch) or (ID=cmdCollapse) then Arrange;
+    if (ID=cmdSearchLeft) or (ID=cmdSearchRight) or (ID=cmdSearchWide) or (ID=cmdShowSearch) or (ID=cmdCollapse) then Arrange;
     if ID=cmdIcons then
     begin
       Sync;
@@ -2770,7 +2800,8 @@ begin
   Add(Sub,'Show',cmdShowSearch).Checked:=Opt.ShowSearch;
   Add(Sub,'-',0);
   Add(Sub,'Full Width',cmdSearchWide,0,Opt.ShowSearch).Checked:=Opt.SearchWidth=0;
-  Add(Sub,'On Right',cmdSearchSide,0,Opt.ShowSearch and (Opt.SearchWidth<>0)).Checked:=Opt.SearchRight;
+  Add(Sub,'Anchor Left',cmdSearchLeft,0,Opt.ShowSearch).Checked:=not Opt.SearchRight;
+  Add(Sub,'Anchor Right',cmdSearchRight,0,Opt.ShowSearch).Checked:=Opt.SearchRight;
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'-',0);

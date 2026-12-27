@@ -23,7 +23,7 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 The tray supports:
 
 - Collapsing to a single icon in the corner of the form, with the `▾` button beside the search box or **Collapse to Icon** in the context menu. The options button next to it opens the same menu. Both sit on the side opposite the search box. Tick **Collapse by Default** to open every form collapsed. With an undocked designer the tray floats over the form.
-- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box on Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Show Search Box** in the context menu to turn searching off.
+- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box > On Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Search Box > Show** in the context menu to turn searching off.
 - Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.
 - Sorting by creation order, name, type, or type and name.
@@ -35,7 +35,7 @@ Drag the top edge of the tray to resize it, or double-click it to fit the conten
 
 The tray is only visible on the Designer tab. You can turn it on or off from **View > Component Tray**.
 
-Dragging in a sorted view saves the order shown on screen, applies the move and switches **Sort by** to **Creation Order**. While a search is active, only the listed components are rearranged. Turn on **Lock Sort Order** in the context menu to keep the sort and block dragging in sorted views. With grouping on, components move only within their group. Inherited components cannot be reordered, and a reorder cannot be undone with Ctrl+Z.
+Dragging in a sorted view saves the order shown on screen, applies the move and switches **Sort by** to **Creation Order**. While a search is active, only the listed components are rearranged. Turn on **Sort by > Lock Sort Order** in the context menu to keep the sort and block dragging in sorted views. With grouping on, components move only within their group. Inherited components cannot be reordered, and a reorder cannot be undone with Ctrl+Z.
 
 Sorting, grouping and resizing have no effect on component positions on the form. Turning off the tray restores the designer's original icon visibility.
 

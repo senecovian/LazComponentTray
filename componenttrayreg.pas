@@ -2662,7 +2662,7 @@ begin
 end;
 
 procedure TTrayWindow.BuildMenu(Sender: TObject);
-var Root,Options,M: TMenuItem;
+var Root,Options,M,Sub: TMenuItem;
     C: TComponent;
     I,Count: Integer;
     S: TPersistentSelectionList;
@@ -2679,14 +2679,14 @@ var Root,Options,M: TMenuItem;
     if ID>0 then Result.OnClick:=@MenuClick;
     ParentItem.Add(Result);
   end;
-  procedure Choices(const Caption: string; Base,Value: Integer; const Titles: array of string);
-  var Sub,Choice: TMenuItem;
+  function Choices(const Caption: string; Base,Value: Integer; const Titles: array of string): TMenuItem;
+  var Choice: TMenuItem;
       K: Integer;
   begin
-    Sub:=Add(Options,Caption,0);
+    Result:=Add(Options,Caption,0);
     for K:=0 to High(Titles) do
     begin
-      Choice:=Add(Sub,Titles[K],Base+K);
+      Choice:=Add(Result,Titles[K],Base+K);
       Choice.RadioItem:=True;
       Choice.Checked:=K=Value;
     end;
@@ -2742,21 +2742,22 @@ begin
     if CanChange then Options:=Add(Root,'Component Tray',0);
   end;
   Choices('View',cmdView,Opt.View,['Icons','Small Icons','Details']);
-  Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
+  Sub:=Choices('Sort by',cmdSort,Opt.Sort,['Creation Order','Name','Type','Type and Name']);
+  Add(Sub,'-',0);
+  Add(Sub,'Lock Sort Order',cmdLockSort).Checked:=Opt.LockSort;
   Choices('Group by',cmdGroup,Opt.Group,['None','Type','Category','Package']);
-  Add(Options,'Lock Sort Order',cmdLockSort).Checked:=Opt.LockSort;
+  Add(Options,'-',0);
+  Sub:=Add(Options,'Search Box',0);
+  Add(Sub,'Show',cmdShowSearch).Checked:=Opt.ShowSearch;
+  Add(Sub,'-',0);
+  Add(Sub,'Full Width',cmdSearchWide,0,Opt.ShowSearch).Checked:=Opt.SearchWidth=0;
+  Add(Sub,'On Right',cmdSearchSide).Checked:=Opt.SearchRight;
+  Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
+  Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'-',0);
   if TrayWindow<>nil then
     Add(Options,'Collapse to Icon',cmdCollapse).Checked:=TrayWindow.Collapsed;
   Add(Options,'Collapse by Default',cmdStartCollapsed).Checked:=Opt.StartCollapsed;
-  Add(Options,'Show Search Box',cmdShowSearch).Checked:=Opt.ShowSearch;
-  if Opt.ShowSearch then
-  begin
-    Add(Options,'Full-Width Search Box',cmdSearchWide).Checked:=Opt.SearchWidth=0;
-    Add(Options,'Search Box on Right',cmdSearchSide).Checked:=Opt.SearchRight;
-  end;
-  Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
-  Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
 end;
 
 procedure ShowTrayWindow(Sender: TObject);

@@ -568,8 +568,8 @@ begin
     Flag('ShowSearch',Opt.ShowSearch);
     Flag('Collapsed',Opt.Collapsed);
     Flag('StartCollapsed',Opt.StartCollapsed);
-    Number('SearchWidth',Opt.SearchWidth,0,4000);
-    Number('SearchOffset',Opt.SearchOffset,0,4000);
+    Number('SearchBoxWidth',Opt.SearchWidth,0,4000);
+    Number('SearchBoxOffset',Opt.SearchOffset,0,4000);
     Number('Height',Opt.TrayHeight,36,2000);
     if not Load then C.WriteToDisk;
   finally
@@ -1234,6 +1234,8 @@ begin
   LeftGrip.SetBounds(X-Px(6),Px(3),Px(5),H);
   SearchEdit.SetBounds(X,Px(3),W,H);
   RightGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
+  Separator.Visible:=Opt.ShowSearch and (X=SearchFirst);
+  OptionsSeparator.Visible:=Opt.ShowSearch and (X+W=SearchFirst+SearchSpace);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1260,8 +1262,6 @@ begin
   MenuButton.SetBounds(ClientWidth-M-Px(3),Px(3),M,H);
   Separator.SetBounds(F+Px(7),Px(6),Px(2),H-Px(6));
   OptionsSeparator.SetBounds(MenuButton.Left-Px(6),Px(6),Px(2),H-Px(6));
-  Separator.Visible:=Opt.ShowSearch;
-  OptionsSeparator.Visible:=Opt.ShowSearch;
 end;
 
 procedure TTrayWindow.MenuButtonClick(Sender: TObject);

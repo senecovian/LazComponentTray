@@ -85,6 +85,7 @@ type
     Toggle: TSpeedButton;
     Tools: TPanel;
     MenuButton, FoldButton: TSpeedButton;
+    Separator: TBevel;
     Float: TForm;
     SearchEdit: TTraySearch;
     SearchGrip: TTrayGrip;
@@ -1229,7 +1230,7 @@ end;
 
 function TTrayWindow.ToolsWidth: Integer;
 begin
-  Result:=ButtonWidth(MenuButton)+ButtonWidth(FoldButton)+Px(2);
+  Result:=ButtonWidth(MenuButton)+ButtonWidth(FoldButton)+Px(10);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1270,8 +1271,9 @@ begin
       Dec(X,GetSystemMetrics(SM_CXVSCROLL));
   end;
   Tools.SetBounds(X,Y,ToolsWidth,H);
-  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(2)),0,F,H);
-  MenuButton.SetBounds(IfThen(Opt.SearchRight,F+Px(2),0),0,M,H);
+  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(10)),0,F,H);
+  MenuButton.SetBounds(IfThen(Opt.SearchRight,F+Px(10),0),0,M,H);
+  Separator.SetBounds(IfThen(Opt.SearchRight,F,M)+Px(4),Px(3),Px(2),H-Px(6));
   Tools.Show;
   Tools.BringToFront;
 end;
@@ -1867,6 +1869,9 @@ begin
   MenuButton.Hint:='Tray options';
   MenuButton.ShowHint:=True;
   MenuButton.OnClick:=@MenuButtonClick;
+  Separator:=TBevel.Create(Self);
+  Separator.Parent:=Tools;
+  Separator.Shape:=bsLeftLine;
   FoldButton:=TSpeedButton.Create(Self);
   FoldButton.Parent:=Tools;
   FoldButton.Flat:=True;

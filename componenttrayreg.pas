@@ -83,9 +83,8 @@ type
     TrayMenu: TPopupMenu;
     SearchBar: TPanel;
     Toggle: TSpeedButton;
-    Tools: TPanel;
     MenuButton, FoldButton: TSpeedButton;
-    Separator: TBevel;
+    Separator,OptionsSeparator: TBevel;
     Float: TForm;
     Followed: TCustomForm;
     SearchEdit: TTraySearch;
@@ -155,7 +154,6 @@ type
     procedure PlaceToggle;
     procedure ToggleClick(Sender: TObject);
     procedure MenuButtonClick(Sender: TObject);
-    function ToolsWidth: Integer;
     function ButtonWidth(B: TSpeedButton): Integer;
     procedure PlaceTools;
     function Flow(Span: Integer): TSize;
@@ -1205,35 +1203,34 @@ end;
 
 function TTrayWindow.SearchSpace: Integer;
 begin
-  Result:=Max(1,ClientWidth-Px(18)-ToolsWidth);
+  Result:=Max(1,ClientWidth-ButtonWidth(FoldButton)-ButtonWidth(MenuButton)-Px(32));
 end;
 
 procedure TTrayWindow.LayoutSearch;
-var W,H,X: Integer;
+var W,H,L,R,X: Integer;
 begin
-  if Opt.ShowSearch and not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
-  SearchBar.Visible:=Opt.ShowSearch;
+  if not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
+  SearchBar.Show;
   H:=SearchEdit.Height;
   SearchBar.Height:=H+Px(6);
+  PlaceTools;
+  SearchEdit.Visible:=Opt.ShowSearch;
+  SearchGrip.Visible:=Opt.ShowSearch;
+  L:=FoldButton.Left+FoldButton.Width+Px(10);
+  R:=MenuButton.Left-Px(10);
   if Opt.SearchWidth=0 then W:=SearchSpace
   else W:=Min(SearchSpace,Px(Opt.SearchWidth));
   if Opt.SearchRight then
   begin
-    X:=ClientWidth-Px(3)-W;
+    X:=R-W;
     SearchGrip.SetBounds(X-Px(5),Px(3),Px(5),H);
   end
   else
   begin
-    X:=Px(3);
+    X:=L;
     SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
   end;
   SearchEdit.SetBounds(X,Px(3),W,H);
-  PlaceTools;
-end;
-
-function TTrayWindow.ToolsWidth: Integer;
-begin
-  Result:=ButtonWidth(MenuButton)+ButtonWidth(FoldButton)+Px(10);
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1251,34 +1248,17 @@ begin
 end;
 
 procedure TTrayWindow.PlaceTools;
-var H,M,F,X,Y: Integer;
+var H,M,F: Integer;
 begin
   H:=SearchEdit.Height;
   M:=ButtonWidth(MenuButton);
   F:=ButtonWidth(FoldButton);
-  if Opt.ShowSearch then
-  begin
-    Tools.Parent:=SearchBar;
-    Y:=Px(3);
-  end
-  else
-  begin
-    Tools.Parent:=Self;
-    Y:=Splitter.Height+Px(2);
-  end;
-  if Opt.SearchRight then X:=Px(3)
-  else
-  begin
-    X:=ClientWidth-ToolsWidth-Px(3);
-    if not Opt.ShowSearch and Scroll.VertScrollBar.IsScrollBarVisible then
-      Dec(X,GetSystemMetrics(SM_CXVSCROLL));
-  end;
-  Tools.SetBounds(X,Y,ToolsWidth,H);
-  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(10)),0,F,H);
-  MenuButton.SetBounds(IfThen(Opt.SearchRight,F+Px(10),0),0,M,H);
-  Separator.SetBounds(IfThen(Opt.SearchRight,F,M)+Px(4),Px(3),Px(2),H-Px(6));
-  Tools.Show;
-  Tools.BringToFront;
+  FoldButton.SetBounds(Px(3),Px(3),F,H);
+  MenuButton.SetBounds(ClientWidth-M-Px(3),Px(3),M,H);
+  Separator.SetBounds(F+Px(7),Px(6),Px(2),H-Px(6));
+  OptionsSeparator.SetBounds(MenuButton.Left-Px(6),Px(6),Px(2),H-Px(6));
+  Separator.Visible:=Opt.ShowSearch;
+  OptionsSeparator.Visible:=Opt.ShowSearch;
 end;
 
 procedure TTrayWindow.MenuButtonClick(Sender: TObject);
@@ -1384,7 +1364,7 @@ end;
 procedure TTrayWindow.PaneMouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X,Y: Integer);
 begin
-  if (Sender=SearchBar) or (Sender=Tools) then ItemMenu:=False;
+  if Sender=SearchBar then ItemMenu:=False;
 end;
 
 procedure TTrayWindow.TrayMouseDown(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -1621,7 +1601,6 @@ begin
     SearchBar.Hide;
     Scroll.Hide;
     NameEdit.Hide;
-    Tools.Hide;
     Toggle.Hide;
     if Floating then
     begin
@@ -1642,7 +1621,6 @@ begin
     SearchBar.Hide;
     Scroll.Hide;
     NameEdit.Hide;
-    Tools.Hide;
     if Floating then
     begin
       Align:=alClient;
@@ -1651,16 +1629,8 @@ begin
     else
     begin
       Align:=alNone;
-      if Opt.SearchRight then
-      begin
-        SetBounds(Px(4),Parent.ClientHeight-H-Px(4),W,H);
-        Anchors:=[akLeft,akBottom];
-      end
-      else
-      begin
-        SetBounds(Parent.ClientWidth-W-Px(4),Parent.ClientHeight-H-Px(4),W,H);
-        Anchors:=[akRight,akBottom];
-      end;
+      SetBounds(Px(4),Parent.ClientHeight-H-Px(4),W,H);
+      Anchors:=[akLeft,akBottom];
       BringToFront;
     end;
   end
@@ -1692,7 +1662,7 @@ procedure TTrayWindow.PlaceFloat(W,H: Integer);
 var Form: TCustomForm;
     P: TPoint;
     R: TRect;
-    X,Y: Integer;
+    Y: Integer;
 begin
   Form:=Float.PopupParent;
   if Form=nil then Exit;
@@ -1700,10 +1670,8 @@ begin
   R:=Rect(0,0,0,0);
   GetWindowRect(Form.Handle,R);
   Y:=Min(Max(P.Y,R.Bottom),Form.Monitor.WorkareaRect.Bottom-H);
-  X:=P.X;
-  if Collapsed and not Opt.SearchRight then X:=P.X+Form.ClientWidth-W;
-  if (Float.Left<>X) or (Float.Top<>Y) or (Float.Width<>W) or (Float.Height<>H) then
-    Float.SetBounds(X,Y,W,H);
+  if (Float.Left<>P.X) or (Float.Top<>Y) or (Float.Width<>W) or (Float.Height<>H) then
+    Float.SetBounds(P.X,Y,W,H);
 end;
 
 procedure TTrayWindow.Follow(Form: TCustomForm);
@@ -1742,7 +1710,7 @@ procedure TTrayWindow.SetTrayHeight(AHeight: Integer);
 var Lowest,Highest: Integer;
 begin
   if (Parent=nil) or Vacant or Collapsed then Exit;
-  Lowest:=Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0)+Px(30);
+  Lowest:=Splitter.Height+SearchBar.Height+Px(30);
   if Floating then
   begin
     Highest:=Max(Lowest,Screen.Height*2 div 3);
@@ -1792,7 +1760,7 @@ begin
   Splitter.MouseCapture:=False;
   RefreshItems;
   Extent:=Flow(Max(1,Scroll.Width));
-  H:=Extent.cy+Splitter.Height+IfThen(Opt.ShowSearch,SearchBar.Height,0);
+  H:=Extent.cy+Splitter.Height+SearchBar.Height;
   if Extent.cx>Scroll.Width then Inc(H,GetSystemMetrics(SM_CYHSCROLL));
   SetTrayHeight(H);
   Opt.TrayHeight:=MulDiv(Height,96,Px(96));
@@ -1900,16 +1868,8 @@ begin
   Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
   Toggle.Hint:='Show components';
   Toggle.Visible:=False;
-  Tools:=TPanel.Create(Self);
-  Tools.Parent:=SearchBar;
-  Tools.BevelOuter:=bvNone;
-  Tools.Caption:='';
-  Tools.Color:=clWindow;
-  Tools.ParentColor:=False;
-  Tools.PopupMenu:=TrayMenu;
-  Tools.OnMouseDown:=@PaneMouseDown;
   MenuButton:=TSpeedButton.Create(Self);
-  MenuButton.Parent:=Tools;
+  MenuButton.Parent:=SearchBar;
   MenuButton.Flat:=True;
   MenuButton.Images:=IDEImages.Images_16;
   MenuButton.ImageIndex:=IDEImages.GetImageIndex('menu_environment_options',16);
@@ -1918,10 +1878,13 @@ begin
   MenuButton.ShowHint:=True;
   MenuButton.OnClick:=@MenuButtonClick;
   Separator:=TBevel.Create(Self);
-  Separator.Parent:=Tools;
+  Separator.Parent:=SearchBar;
   Separator.Shape:=bsLeftLine;
+  OptionsSeparator:=TBevel.Create(Self);
+  OptionsSeparator.Parent:=SearchBar;
+  OptionsSeparator.Shape:=bsLeftLine;
   FoldButton:=TSpeedButton.Create(Self);
-  FoldButton.Parent:=Tools;
+  FoldButton.Parent:=SearchBar;
   FoldButton.Flat:=True;
   FoldButton.Caption:=#$E2#$96#$BC' Collapse';
   FoldButton.Hint:='Collapse to icon';
@@ -2643,7 +2606,6 @@ begin
     cmdSearchSide:
       begin
         Opt.SearchRight:=not Opt.SearchRight;
-        if Opt.SearchWidth=0 then Opt.SearchWidth:=SearchCompact;
       end;
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
     cmdCollapse:
@@ -2808,7 +2770,7 @@ begin
   Add(Sub,'Show',cmdShowSearch).Checked:=Opt.ShowSearch;
   Add(Sub,'-',0);
   Add(Sub,'Full Width',cmdSearchWide,0,Opt.ShowSearch).Checked:=Opt.SearchWidth=0;
-  Add(Sub,'On Right',cmdSearchSide).Checked:=Opt.SearchRight;
+  Add(Sub,'On Right',cmdSearchSide,0,Opt.ShowSearch and (Opt.SearchWidth<>0)).Checked:=Opt.SearchRight;
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'-',0);

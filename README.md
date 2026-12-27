@@ -22,7 +22,7 @@ Right-click a component to open its editor, rename it, cut, copy or paste. Right
 
 The tray supports:
 
-- Collapsing to a single icon in the corner of the form, with the `▾` button beside the search box or **Collapse to Icon** in the context menu. The options button next to it opens the same menu. Both sit on the side opposite the search box. Tick **Collapse by Default** to open every form collapsed. With an undocked designer the tray floats over the form.
+- Collapsing to a single icon in the corner of the form, with the **Collapse** button beside the search box or **Collapse to Icon** in the context menu. The options button next to it opens the same menu. Both sit on the side opposite the search box. Tick **Collapse by Default** to open every form collapsed. With an undocked designer the tray floats over the form.
 - Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box > On Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Search Box > Show** in the context menu to turn searching off.
 - Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
 - Icons, Small Icons and Details views.

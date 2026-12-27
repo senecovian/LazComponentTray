@@ -152,7 +152,8 @@ type
     procedure ToggleClick(Sender: TObject);
     procedure MenuButtonClick(Sender: TObject);
     function ToolsWidth: Integer;
-    function MenuWidth: Integer;
+    function ButtonWidth(B: TSpeedButton): Integer;
+    function ButtonHeight: Integer;
     procedure PlaceTools;
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
@@ -1205,34 +1206,40 @@ begin
 end;
 
 procedure TTrayWindow.LayoutSearch;
-var W,H,X: Integer;
+var W,H,X,Y: Integer;
 begin
   if Opt.ShowSearch and not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
   SearchBar.Visible:=Opt.ShowSearch;
   H:=SearchEdit.Height;
-  SearchBar.Height:=H+Px(6);
+  SearchBar.Height:=Max(H,ButtonHeight)+Px(6);
+  Y:=(SearchBar.Height-H) div 2;
   if Opt.SearchWidth=0 then W:=SearchSpace
   else W:=Min(SearchSpace,Px(Opt.SearchWidth));
   if Opt.SearchRight then
   begin
     X:=ClientWidth-Px(3)-W;
-    SearchGrip.SetBounds(X-Px(5),Px(3),Px(5),H);
+    SearchGrip.SetBounds(X-Px(5),Y,Px(5),H);
   end
   else
   begin
     X:=Px(3);
-    SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
+    SearchGrip.SetBounds(X+W+Px(1),Y,Px(5),H);
   end;
-  SearchEdit.SetBounds(X,Px(3),W,H);
+  SearchEdit.SetBounds(X,Y,W,H);
   PlaceTools;
 end;
 
 function TTrayWindow.ToolsWidth: Integer;
 begin
-  Result:=MenuWidth+SearchEdit.Height+Px(2);
+  Result:=ButtonWidth(MenuButton)+ButtonWidth(FoldButton)+Px(2);
 end;
 
-function TTrayWindow.MenuWidth: Integer;
+function TTrayWindow.ButtonHeight: Integer;
+begin
+  Result:=Max(SearchEdit.Height,Px(28));
+end;
+
+function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
 var Measure: TBitmap;
 begin
   Measure:=TBitmap.Create;
@@ -1240,17 +1247,18 @@ begin
     Measure.SetSize(1,1);
     Measure.Canvas.Font.Assign(Font);
     Measure.Canvas.Font.PixelsPerInch:=Px(96);
-    Result:=Measure.Canvas.TextWidth(MenuButton.Caption)+Px(30);
+    Result:=Measure.Canvas.TextWidth(B.Caption)+Px(IfThen(B.Images=nil,18,38));
   finally
     Measure.Free;
   end;
 end;
 
 procedure TTrayWindow.PlaceTools;
-var S,M,X,Y: Integer;
+var H,M,F,X,Y: Integer;
 begin
-  S:=SearchEdit.Height;
-  M:=MenuWidth;
+  H:=ButtonHeight;
+  M:=ButtonWidth(MenuButton);
+  F:=ButtonWidth(FoldButton);
   if Opt.ShowSearch then
   begin
     Tools.Parent:=SearchBar;
@@ -1268,9 +1276,9 @@ begin
     if not Opt.ShowSearch and Scroll.VertScrollBar.IsScrollBarVisible then
       Dec(X,GetSystemMetrics(SM_CXVSCROLL));
   end;
-  Tools.SetBounds(X,Y,ToolsWidth,S);
-  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(2)),0,S,S);
-  MenuButton.SetBounds(IfThen(Opt.SearchRight,S+Px(2),0),0,M,S);
+  Tools.SetBounds(X,Y,ToolsWidth,H);
+  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(2)),0,F,H);
+  MenuButton.SetBounds(IfThen(Opt.SearchRight,F+Px(2),0),0,M,H);
   Tools.Show;
   Tools.BringToFront;
 end;
@@ -1628,8 +1636,8 @@ begin
   end
   else if Collapsed then
   begin
-    W:=Px(64);
-    H:=Px(34);
+    W:=Px(84);
+    H:=Px(44);
     Splitter.Hide;
     SearchBar.Hide;
     Scroll.Hide;
@@ -1847,6 +1855,7 @@ begin
   Toggle.OnClick:=@ToggleClick;
   Toggle.Images:=IDEImages.Images_24;
   Toggle.ImageIndex:=IDEImages.GetImageIndex('default',24);
+  Toggle.ImageWidth:=28;
   Toggle.Hint:='Show components';
   Toggle.Visible:=False;
   Tools:=TPanel.Create(Self);
@@ -1862,6 +1871,7 @@ begin
   MenuButton.Flat:=True;
   MenuButton.Images:=IDEImages.Images_16;
   MenuButton.ImageIndex:=IDEImages.GetImageIndex('menu_environment_options',16);
+  MenuButton.ImageWidth:=20;
   MenuButton.Caption:='Options';
   MenuButton.Hint:='Tray options';
   MenuButton.ShowHint:=True;
@@ -1869,7 +1879,7 @@ begin
   FoldButton:=TSpeedButton.Create(Self);
   FoldButton.Parent:=Tools;
   FoldButton.Flat:=True;
-  FoldButton.Caption:=#$E2#$96#$BE;
+  FoldButton.Caption:=#$E2#$96#$BC' Collapse';
   FoldButton.Hint:='Collapse to icon';
   FoldButton.ShowHint:=True;
   FoldButton.OnClick:=@ToggleClick;

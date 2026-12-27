@@ -152,6 +152,7 @@ type
     procedure ToggleClick(Sender: TObject);
     procedure MenuButtonClick(Sender: TObject);
     function ToolsWidth: Integer;
+    function MenuWidth: Integer;
     procedure PlaceTools;
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
@@ -1226,13 +1227,20 @@ end;
 
 function TTrayWindow.ToolsWidth: Integer;
 begin
-  Result:=SearchEdit.Height*2+Px(2);
+  Result:=MenuWidth+SearchEdit.Height+Px(2);
+end;
+
+function TTrayWindow.MenuWidth: Integer;
+begin
+  Canvas.Font:=Font;
+  Result:=Canvas.TextWidth(MenuButton.Caption)+Px(30);
 end;
 
 procedure TTrayWindow.PlaceTools;
-var S,X,Y: Integer;
+var S,M,X,Y: Integer;
 begin
   S:=SearchEdit.Height;
+  M:=MenuWidth;
   if Opt.ShowSearch then
   begin
     Tools.Parent:=SearchBar;
@@ -1251,8 +1259,8 @@ begin
       Dec(X,GetSystemMetrics(SM_CXVSCROLL));
   end;
   Tools.SetBounds(X,Y,ToolsWidth,S);
-  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,S+Px(2)),0,S,S);
-  MenuButton.SetBounds(IfThen(Opt.SearchRight,S+Px(2),0),0,S,S);
+  FoldButton.SetBounds(IfThen(Opt.SearchRight,0,M+Px(2)),0,S,S);
+  MenuButton.SetBounds(IfThen(Opt.SearchRight,S+Px(2),0),0,M,S);
   Tools.Show;
   Tools.BringToFront;
 end;
@@ -1844,6 +1852,7 @@ begin
   MenuButton.Flat:=True;
   MenuButton.Images:=IDEImages.Images_16;
   MenuButton.ImageIndex:=IDEImages.GetImageIndex('menu_environment_options',16);
+  MenuButton.Caption:='Options';
   MenuButton.Hint:='Tray options';
   MenuButton.ShowHint:=True;
   MenuButton.OnClick:=@MenuButtonClick;

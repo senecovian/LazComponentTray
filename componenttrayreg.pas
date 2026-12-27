@@ -1651,8 +1651,16 @@ begin
     else
     begin
       Align:=alNone;
-      SetBounds(Px(4),Parent.ClientHeight-H-Px(4),W,H);
-      Anchors:=[akLeft,akBottom];
+      if Opt.SearchRight then
+      begin
+        SetBounds(Px(4),Parent.ClientHeight-H-Px(4),W,H);
+        Anchors:=[akLeft,akBottom];
+      end
+      else
+      begin
+        SetBounds(Parent.ClientWidth-W-Px(4),Parent.ClientHeight-H-Px(4),W,H);
+        Anchors:=[akRight,akBottom];
+      end;
       BringToFront;
     end;
   end
@@ -1684,7 +1692,7 @@ procedure TTrayWindow.PlaceFloat(W,H: Integer);
 var Form: TCustomForm;
     P: TPoint;
     R: TRect;
-    Y: Integer;
+    X,Y: Integer;
 begin
   Form:=Float.PopupParent;
   if Form=nil then Exit;
@@ -1692,8 +1700,10 @@ begin
   R:=Rect(0,0,0,0);
   GetWindowRect(Form.Handle,R);
   Y:=Min(Max(P.Y,R.Bottom),Form.Monitor.WorkareaRect.Bottom-H);
-  if (Float.Left<>P.X) or (Float.Top<>Y) or (Float.Width<>W) or (Float.Height<>H) then
-    Float.SetBounds(P.X,Y,W,H);
+  X:=P.X;
+  if Collapsed and not Opt.SearchRight then X:=P.X+Form.ClientWidth-W;
+  if (Float.Left<>X) or (Float.Top<>Y) or (Float.Width<>W) or (Float.Height<>H) then
+    Float.SetBounds(X,Y,W,H);
 end;
 
 procedure TTrayWindow.Follow(Form: TCustomForm);

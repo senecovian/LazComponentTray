@@ -1,14 +1,12 @@
 # LazComponentTray
 
-A component tray for the Lazarus form designer. It appears once the form has a non-visual component. It sits at the bottom of the Designer tab and gives non-visual components (timers, menus, image lists, datasets, etc.) a place of their own instead of cluttering up the form.
-
-Selecting a component in the tray also selects it in the Object Inspector.
+A component tray for the Lazarus form designer.
 
 ![Screenshot](docs/screenshot.png)
 
 ## Installation
 
-Requires Lazarus trunk. Works with the docked and the undocked form designer.
+Requires Lazarus trunk. Supports both docked and undocked form designers.
 
 1. Open `lazcomponenttray.lpk` in Lazarus.
 2. Select **Use > Install** and rebuild the IDE.
@@ -16,28 +14,34 @@ Requires Lazarus trunk. Works with the docked and the undocked form designer.
 
 ## Usage
 
-To add a component, select it from the component palette and click anywhere in the tray. You can also drag it directly onto the tray. Newly added components are selected automatically.
+Add components by selecting them from the component palette and clicking or dragging them into the tray. Newly added components are selected automatically.
 
-Right-click a component to open its editor, rename it, cut, copy or paste. Right-click an empty area of the tray to change how components are displayed.
+Right-click a component to open its editor or access rename, cut, copy, and paste commands. Right-click an empty area to access tray settings.
 
-The tray supports:
+### Features
 
-- Collapsing to a single icon in the corner of the form, with the **Collapse** button beside the search box or **Collapse to Icon** in the context menu. The options button next to it opens the same menu. Both sit on the side opposite the search box. Tick **Collapse by Default** to open every form collapsed. With an undocked designer the tray floats below the form window.
-- Searching by component name or class. The search box sits above the components at a compact width. Drag the grip at its end to resize it, or double-click the grip to switch between compact and full width. A compact box can sit on the left, or on the right with **Search Box > On Right** in the context menu. The filter button clears it. Typing while the tray has focus searches right away. Untick **Search Box > Show** in the context menu to turn searching off.
-- Reordering by drag and drop, including a multiple selection. This changes the creation order saved in the form file.
-- Icons, Small Icons and Details views.
-- Sorting by creation order, name, type, or type and name.
-- Grouping by type, category or package.
-- Filtering the component palette to show only non-visual components.
-- Hiding non-visual component icons on the form.
+- **Collapse:** Minimize the tray to an icon. Use the Collapse button or the context menu. Enable **Collapse by Default** to start every form collapsed.
+- **Search:** Filter components by name or class. Resize the search box using its grip, or double-click the grip to toggle between compact and full width. The context menu controls its visibility and position.
+- **Reordering:** Drag components to change their creation order, including multiple selections.
+- **Views:** Choose between Icons, Small Icons, and Details.
+- **Sorting:** Sort by creation order, name, type, or type and name.
+- **Grouping:** Group components by type, category, or package.
+- **Palette filtering:** Show only non-visual components in the component palette.
+- **Form icons:** Hide non-visual component icons from the form.
 
-Drag the top edge of the tray to resize it, or double-click it to fit the contents.
+Drag the tray's top edge to resize it, or double-click the edge to fit its contents.
 
-The tray is only visible on the Designer tab. You can turn it on or off from **View > Component Tray**.
+The tray is available only on the Designer tab. Toggle it through **View > Component Tray**.
 
-Dragging in a sorted view saves the order shown on screen, applies the move and switches **Sort by** to **Creation Order**. While a search is active, only the listed components are rearranged. Turn on **Sort by > Lock Sort Order** in the context menu to keep the sort and block dragging in sorted views. With grouping on, components move only within their group. Inherited components cannot be reordered, and a reorder cannot be undone with Ctrl+Z.
+### Reordering behavior
 
-Sorting, grouping and resizing have no effect on component positions on the form. Turning off the tray restores the designer's original icon visibility.
+Dragging in a sorted view switches **Sort by** to **Creation Order** and saves the displayed order. When searching, only matching components are rearranged.
+
+Enable **Sort by > Lock Sort Order** to preserve the current sort and disable dragging in sorted views. With grouping enabled, components can only move within their group.
+
+Inherited components cannot be reordered. Reordering cannot be undone with Ctrl+Z.
+
+Sorting, grouping, and resizing do not affect component positions on the form. Disabling the tray restores the designer's original icon visibility.
 
 ## Keyboard shortcuts
 
@@ -45,19 +49,21 @@ Sorting, grouping and resizing have no effect on component positions on the form
 | --- | --- |
 | Navigate | Arrow keys, Home, End |
 | Toggle selection | Ctrl+Click |
-| Select a range | Shift+Click or Shift+Arrow |
+| Select range | Shift+Click, Shift+Arrow |
 | Select all | Ctrl+A |
-| Open component editor | Double-click or Enter |
+| Open component editor | Double-click, Enter |
 | Rename | F2 |
 | Context menu | Shift+F10 |
 | Cut, copy, paste | Ctrl+X, Ctrl+C, Ctrl+V |
 | Delete | Del |
-| Show/hide icons on form | Ctrl+H |
-| Delete the previous word in the search box | Ctrl+Backspace |
+| Toggle form icons | Ctrl+H |
+| Delete previous word in search | Ctrl+Backspace |
 
 ## Settings
 
-The tray remembers its height, visibility, search box visibility, width and side, the sort lock the collapsed state and the collapse default between sessions. Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
+Preferences are saved in `lazcomponenttray.xml` in the Lazarus configuration directory.
+
+The tray remembers its height, visibility, search box settings, sort lock, collapsed state, and collapse default.
 
 ## License
 

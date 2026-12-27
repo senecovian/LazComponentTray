@@ -1660,8 +1660,16 @@ begin
       Scroll.Show;
       Dirty:=True;
     end;
-    if Floating then Align:=alClient
-    else Align:=alBottom;
+    if Floating then
+    begin
+      Align:=alClient;
+      Splitter.Align:=alBottom;
+    end
+    else
+    begin
+      Align:=alBottom;
+      Splitter.Align:=alTop;
+    end;
     SetTrayHeight(Px(Opt.TrayHeight));
   end;
   PlaceToggle;
@@ -1670,12 +1678,17 @@ end;
 procedure TTrayWindow.PlaceFloat(W,H: Integer);
 var Form: TCustomForm;
     P: TPoint;
+    R: TRect;
+    Y: Integer;
 begin
   Form:=Float.PopupParent;
   if Form=nil then Exit;
   P:=Form.ClientToScreen(Point(0,Form.ClientHeight));
-  if (Float.Left<>P.X) or (Float.Top<>P.Y-H) or (Float.Width<>W) or (Float.Height<>H) then
-    Float.SetBounds(P.X,P.Y-H,W,H);
+  R:=Rect(0,0,0,0);
+  GetWindowRect(Form.Handle,R);
+  Y:=Min(Max(P.Y,R.Bottom),Form.Monitor.WorkareaRect.Bottom-H);
+  if (Float.Left<>P.X) or (Float.Top<>Y) or (Float.Width<>W) or (Float.Height<>H) then
+    Float.SetBounds(P.X,Y,W,H);
 end;
 
 procedure TTrayWindow.PlaceToggle;
@@ -1724,7 +1737,7 @@ begin
     Splitter.MouseCapture:=False;
     Exit;
   end;
-  SetTrayHeight(ResizeHeight+ResizeOrigin-Splitter.ClientToScreen(Point(X,Y)).Y);
+  SetTrayHeight(ResizeHeight+IfThen(Floating,-1,1)*(ResizeOrigin-Splitter.ClientToScreen(Point(X,Y)).Y));
 end;
 
 procedure TTrayWindow.SplitterUp(Sender: TObject; Button: TMouseButton;

@@ -842,6 +842,8 @@ begin
       if ((Msg.Msg=LM_LBUTTONDOWN) or (Msg.Msg=LM_RBUTTONDOWN)) and
          not Opt.Icons then TrayWindow.LeaveTraySelection;
     end;
+    if (TrayWindow<>nil) and (Msg.Msg=LM_LBUTTONDOWN) and
+       C.ClassNameIs('TComponentListForm') then TrayWindow.LeaveTraySelection;
     if (csDesigning in C.ComponentState) or C.ClassNameIs('TIDESynEditor') or
        C.ClassNameIs('TResizer') or C.ClassNameIs('TSourcePageControl') then
       WantFilter:=False;

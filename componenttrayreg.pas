@@ -87,6 +87,7 @@ type
     MenuButton, FoldButton: TSpeedButton;
     Separator: TBevel;
     Float: TForm;
+    Followed: TCustomForm;
     SearchEdit: TTraySearch;
     SearchGrip: TTrayGrip;
     SearchOrigin, SearchStart: Integer;
@@ -149,6 +150,8 @@ type
     function HasComponents: Boolean;
     procedure ApplyShape;
     procedure PlaceFloat(W,H: Integer);
+    procedure Follow(Form: TCustomForm);
+    procedure FollowedMoved(Sender: TObject);
     procedure PlaceToggle;
     procedure ToggleClick(Sender: TObject);
     procedure MenuButtonClick(Sender: TObject);
@@ -1552,6 +1555,8 @@ begin
     Target:=Float;
   end;
   if (Float<>nil) and (Target<>Float) then Float.Hide;
+  if (Float<>nil) and (Target=Float) then Follow(Form)
+  else Follow(nil);
   if Parent<>Target then
   begin
     ReleaseDesigner;
@@ -1691,6 +1696,25 @@ begin
     Float.SetBounds(P.X,Y,W,H);
 end;
 
+procedure TTrayWindow.Follow(Form: TCustomForm);
+begin
+  if Form<>Followed then
+  begin
+    if Followed<>nil then Followed.RemoveHandlerOnChangeBounds(@FollowedMoved);
+    Followed:=Form;
+    if Followed<>nil then Followed.AddHandlerOnChangeBounds(@FollowedMoved);
+  end;
+  if Followed<>nil then Followed.FreeNotification(Self);
+end;
+
+procedure TTrayWindow.FollowedMoved(Sender: TObject);
+begin
+  if (csDestroying in ComponentState) or not Floating or
+     (Sender<>Followed) or (Float.PopupParent<>Followed) then Exit;
+  if Vacant or Collapsed then PlaceFloat(Float.Width,Float.Height)
+  else SetTrayHeight(Px(Opt.TrayHeight));
+end;
+
 procedure TTrayWindow.PlaceToggle;
 begin
   Toggle.Visible:=Collapsed and not Vacant;
@@ -1799,6 +1823,7 @@ begin
     EditingComponent:=nil;
     if NameEdit<>nil then NameEdit.Hide;
   end;
+  if (Operation=opRemove) and (AComponent=Followed) then Followed:=nil;
   if (Operation=opRemove) and (AComponent=Host) then
   begin
     if (EditingComponent<>nil) and (EditingComponent.Owner=AComponent) then
@@ -1948,6 +1973,7 @@ end;
 
 destructor TTrayWindow.Destroy;
 begin
+  Follow(nil);
   if Manager<>nil then
   begin
     if Manager.FilterHost=Self then Manager.FilterHost:=nil;
@@ -1987,7 +2013,7 @@ begin
       D.ShowNonVisualComponents:=OriginalIcons;
       Host.Invalidate;
     end;
-    Host.RemoveFreeNotification(Self);
+    if Host<>Followed then Host.RemoveFreeNotification(Self);
   end;
   Host:=nil;
   HasOriginalIcons:=False;

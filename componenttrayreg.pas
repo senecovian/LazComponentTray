@@ -153,7 +153,6 @@ type
     procedure MenuButtonClick(Sender: TObject);
     function ToolsWidth: Integer;
     function ButtonWidth(B: TSpeedButton): Integer;
-    function ButtonHeight: Integer;
     procedure PlaceTools;
     function Flow(Span: Integer): TSize;
     function Designer: TComponentEditorDesigner;
@@ -1206,37 +1205,31 @@ begin
 end;
 
 procedure TTrayWindow.LayoutSearch;
-var W,H,X,Y: Integer;
+var W,H,X: Integer;
 begin
   if Opt.ShowSearch and not SearchBar.Visible then SearchBar.Top:=Splitter.Height;
   SearchBar.Visible:=Opt.ShowSearch;
   H:=SearchEdit.Height;
-  SearchBar.Height:=Max(H,ButtonHeight)+Px(6);
-  Y:=(SearchBar.Height-H) div 2;
+  SearchBar.Height:=H+Px(6);
   if Opt.SearchWidth=0 then W:=SearchSpace
   else W:=Min(SearchSpace,Px(Opt.SearchWidth));
   if Opt.SearchRight then
   begin
     X:=ClientWidth-Px(3)-W;
-    SearchGrip.SetBounds(X-Px(5),Y,Px(5),H);
+    SearchGrip.SetBounds(X-Px(5),Px(3),Px(5),H);
   end
   else
   begin
     X:=Px(3);
-    SearchGrip.SetBounds(X+W+Px(1),Y,Px(5),H);
+    SearchGrip.SetBounds(X+W+Px(1),Px(3),Px(5),H);
   end;
-  SearchEdit.SetBounds(X,Y,W,H);
+  SearchEdit.SetBounds(X,Px(3),W,H);
   PlaceTools;
 end;
 
 function TTrayWindow.ToolsWidth: Integer;
 begin
   Result:=ButtonWidth(MenuButton)+ButtonWidth(FoldButton)+Px(2);
-end;
-
-function TTrayWindow.ButtonHeight: Integer;
-begin
-  Result:=Max(SearchEdit.Height,Px(28));
 end;
 
 function TTrayWindow.ButtonWidth(B: TSpeedButton): Integer;
@@ -1247,7 +1240,7 @@ begin
     Measure.SetSize(1,1);
     Measure.Canvas.Font.Assign(Font);
     Measure.Canvas.Font.PixelsPerInch:=Px(96);
-    Result:=Measure.Canvas.TextWidth(B.Caption)+Px(IfThen(B.Images=nil,18,38));
+    Result:=Measure.Canvas.TextWidth(B.Caption)+Px(IfThen(B.Images=nil,18,30));
   finally
     Measure.Free;
   end;
@@ -1256,7 +1249,7 @@ end;
 procedure TTrayWindow.PlaceTools;
 var H,M,F,X,Y: Integer;
 begin
-  H:=ButtonHeight;
+  H:=SearchEdit.Height;
   M:=ButtonWidth(MenuButton);
   F:=ButtonWidth(FoldButton);
   if Opt.ShowSearch then
@@ -1871,7 +1864,6 @@ begin
   MenuButton.Flat:=True;
   MenuButton.Images:=IDEImages.Images_16;
   MenuButton.ImageIndex:=IDEImages.GetImageIndex('menu_environment_options',16);
-  MenuButton.ImageWidth:=20;
   MenuButton.Caption:='Options';
   MenuButton.Hint:='Tray options';
   MenuButton.ShowHint:=True;

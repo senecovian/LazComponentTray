@@ -1299,6 +1299,8 @@ begin
   B:=A+SearchStart;
   if Sender=LeftGrip then A:=EnsureRange(A+Delta,First,Max(First,B-Smallest))
   else B:=EnsureRange(B+Delta,Min(Last,A+Smallest),Last);
+  if A-First<Px(10) then A:=First;
+  if Last-B<Px(10) then B:=Last;
   if B-A>=SearchSpace then
   begin
     Opt.SearchWidth:=0;
@@ -1306,6 +1308,8 @@ begin
   end
   else
   begin
+    if A=First then Opt.SearchRight:=False
+    else if B=Last then Opt.SearchRight:=True;
     if Opt.SearchRight then Offset:=Last-B else Offset:=A-First;
     Opt.SearchWidth:=MulDiv(B-A,96,Max(1,Px(96)));
     Opt.SearchOffset:=MulDiv(Max(0,Offset),96,Max(1,Px(96)));
@@ -1334,11 +1338,11 @@ function TTrayWindow.NewGrip: TTrayGrip;
 begin
   Result:=TTrayGrip.Create(Self);
   Result.Parent:=SearchBar;
-  Result.BevelOuter:=bvRaised;
-  Result.Color:=clBtnFace;
+  Result.BevelOuter:=bvNone;
+  Result.Color:=clWindow;
   Result.ParentColor:=False;
   Result.Cursor:=crSizeWE;
-  Result.Hint:='Drag to resize; double-click for full width';
+  Result.Hint:='Drag to resize, double-click for full width';
   Result.ShowHint:=True;
   Result.OnMouseDown:=@GripDown;
   Result.OnMouseMove:=@GripMove;
@@ -2632,6 +2636,7 @@ begin
       begin
         Opt.SearchRight:=ID=cmdSearchRight;
         Opt.SearchOffset:=0;
+        if Opt.SearchWidth=0 then Opt.SearchWidth:=SearchCompact;
       end;
     cmdLockSort: Opt.LockSort:=not Opt.LockSort;
     cmdCollapse:
@@ -2740,6 +2745,14 @@ var Root,Options,M,Sub: TMenuItem;
       Choice.Checked:=K=Value;
     end;
   end;
+
+  procedure SearchChoice(const Caption: string; ID: Integer; Selected: Boolean);
+  var Choice: TMenuItem;
+  begin
+    Choice:=Add(Sub,Caption,ID,0,Opt.ShowSearch);
+    Choice.RadioItem:=True;
+    Choice.Checked:=Selected;
+  end;
 begin
   Root:=TPopupMenu(Sender).Items;
   Root.Clear;
@@ -2799,14 +2812,12 @@ begin
   Sub:=Add(Options,'Search Box',0);
   Add(Sub,'Show',cmdShowSearch).Checked:=Opt.ShowSearch;
   Add(Sub,'-',0);
-  Add(Sub,'Full Width',cmdSearchWide,0,Opt.ShowSearch).Checked:=Opt.SearchWidth=0;
-  Add(Sub,'Anchor Left',cmdSearchLeft,0,Opt.ShowSearch).Checked:=not Opt.SearchRight;
-  Add(Sub,'Anchor Right',cmdSearchRight,0,Opt.ShowSearch).Checked:=Opt.SearchRight;
+  SearchChoice('Left',cmdSearchLeft,(Opt.SearchWidth<>0) and not Opt.SearchRight);
+  SearchChoice('Right',cmdSearchRight,(Opt.SearchWidth<>0) and Opt.SearchRight);
+  SearchChoice('Full Width',cmdSearchWide,Opt.SearchWidth=0);
   Add(Options,'Show Icons on Form',cmdIcons,ShortCut(VK_H,[ssCtrl])).Checked:=Opt.Icons;
   Add(Options,'Filter Component Palette',cmdFilter).Checked:=Opt.Filter;
   Add(Options,'-',0);
-  if TrayWindow<>nil then
-    Add(Options,'Collapse to Icon',cmdCollapse).Checked:=TrayWindow.Collapsed;
   Add(Options,'Collapse by Default',cmdStartCollapsed).Checked:=Opt.StartCollapsed;
 end;
 
